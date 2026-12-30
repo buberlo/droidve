@@ -153,6 +153,7 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleClusterResources(w http.ResponseWriter, r *http.Request) {
 	nodes := s.store.ListNodes()
+	s.decorateNodes(r, nodes)
 	var (
 		nodesOnline   int
 		nodesPending  int
@@ -295,8 +296,10 @@ func (s *Server) handleClusterJoin(w http.ResponseWriter, r *http.Request) {
 // --- Nodes & Appliances Handlers ---
 
 func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
+	nodes := s.store.ListNodes()
+	s.decorateNodes(r, nodes)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"nodes": s.store.ListNodes(),
+		"nodes": nodes,
 	})
 }
 
@@ -325,6 +328,7 @@ func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "node not found")
 		return
 	}
+	s.tunnels.RemoveNode(node.ID)
 	s.hub.Disconnect(node.ID)
 	if err := s.store.DeleteNode(node.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -405,6 +409,9 @@ func (s *Server) handleListInstances(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	for i := range node.Instances {
+		s.decorateInstance(r, node.ID, &node.Instances[i])
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"node_id":   node.ID,
 		"instances": node.Instances,
@@ -419,6 +426,7 @@ func (s *Server) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	for _, inst := range node.Instances {
 		if inst.ID == id {
+			s.decorateInstance(r, node.ID, &inst)
 			writeJSON(w, http.StatusOK, inst)
 			return
 		}
@@ -437,7 +445,10 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		Name            string                 `json:"name"`
 		Appliance       string                 `json:"appliance"`
 		Adapter         string                 `json:"adapter"`
+		Arch            string                 `json:"arch"`
+		Fakeroot        *bool                  `json:"fakeroot"`
 		RootfsSource    string                 `json:"rootfs_source"`
+		RootfsSHA256    string                 `json:"rootfs_sha256"`
 		Command         []string               `json:"command"`
 		Env             map[string]string      `json:"env"`
 		WorkDir         string                 `json:"workdir"`
@@ -457,7 +468,10 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		Name:            strings.TrimSpace(req.Name),
 		Appliance:       strings.TrimSpace(req.Appliance),
 		Adapter:         strings.TrimSpace(req.Adapter),
+		Arch:            strings.TrimSpace(req.Arch),
+		Fakeroot:        req.Fakeroot,
 		RootfsSource:    strings.TrimSpace(req.RootfsSource),
+		RootfsSHA256:    strings.TrimSpace(req.RootfsSHA256),
 		Command:         req.Command,
 		Env:             req.Env,
 		WorkDir:         req.WorkDir,
@@ -466,6 +480,11 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		MemoryTargetMiB: req.MemoryTargetMiB,
 		AutoStart:       req.AutoStart,
 		CreatedAt:       time.Now().UTC(),
+	}
+
+	targetArch := protocol.NormalizeArch(node.Arch)
+	if spec.Arch != "" {
+		targetArch = protocol.NormalizeArch(spec.Arch)
 	}
 
 	// Merge appliance defaults when deploying from catalog.
@@ -478,10 +497,24 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 				spec.Adapter = app.Runtime.Adapter
 			}
 			if spec.Arch == "" {
-				spec.Arch = app.Runtime.Arch
+				if node.Arch != "" {
+					spec.Arch = protocol.NormalizeArch(node.Arch)
+				} else if app.Runtime.Arch != "" {
+					spec.Arch = protocol.NormalizeArch(app.Runtime.Arch)
+				}
 			}
-			if spec.RootfsSource == "" && app.Image.Local != "" {
-				spec.RootfsSource = app.Image.Local
+			if spec.Fakeroot == nil {
+				spec.Fakeroot = app.EffectiveFakeroot()
+			}
+			if spec.RootfsSource == "" {
+				if app.Image.URL != "" {
+					spec.RootfsSource = app.Image.URL
+				} else if app.Image.Local != "" {
+					spec.RootfsSource = app.Image.Local
+				}
+			}
+			if spec.RootfsSHA256 == "" && app.Image.SHA256 != "" {
+				spec.RootfsSHA256 = app.Image.SHA256
 			}
 			if len(spec.Command) == 0 {
 				spec.Command = append([]string(nil), app.Start.Command...)
@@ -511,6 +544,15 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if spec.Arch == "" {
+		spec.Arch = targetArch
+	} else {
+		spec.Arch = protocol.NormalizeArch(spec.Arch)
+	}
+	if spec.RootfsSource != "" {
+		spec.RootfsSource = protocol.ResolveImageURL(spec.RootfsSource, spec.Arch)
+	}
+
 	if spec.Name == "" {
 		spec.Name = "guest-" + crypto.RandomHex(2)
 	}
@@ -524,7 +566,7 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 	user, _ := s.authenticateRequest(r)
 	task := s.store.StartTask(node.ID, node.Name, spec.ID, "create_instance", user)
 
-	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
 
 	var inst protocol.InstanceInfo
@@ -549,6 +591,8 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		s.store.UpsertNodeInstance(node.ID, inst)
 	}
 
+	s.tunnels.SyncInstance(node.ID, inst)
+	s.decorateInstance(r, node.ID, &inst)
 	s.store.FinishTask(task.ID, "ok", fmt.Sprintf("created %s (%s)", inst.Name, inst.Status))
 	writeJSON(w, http.StatusCreated, inst)
 }
@@ -574,6 +618,8 @@ func (s *Server) handleInstanceAction(action string) http.HandlerFunc {
 			return
 		}
 		s.store.UpsertNodeInstance(node.ID, inst)
+		s.tunnels.SyncInstance(node.ID, inst)
+		s.decorateInstance(r, node.ID, &inst)
 		s.store.FinishTask(task.ID, "ok", string(inst.Status))
 		writeJSON(w, http.StatusOK, inst)
 	}
@@ -596,6 +642,7 @@ func (s *Server) handleDeleteInstance(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, err)
 		return
 	}
+	s.tunnels.RemoveInstance(node.ID, instID)
 	s.store.RemoveNodeInstance(node.ID, instID)
 	s.store.FinishTask(task.ID, "ok", "deleted")
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -714,6 +761,8 @@ func (s *Server) handleRestoreSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.store.UpsertNodeInstance(node.ID, inst)
+	s.tunnels.SyncInstance(node.ID, inst)
+	s.decorateInstance(r, node.ID, &inst)
 	s.store.FinishTask(task.ID, "ok", "restored "+snapID)
 	writeJSON(w, http.StatusOK, inst)
 }

@@ -1,0 +1,442 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/buberlo/droidve/internal/protocol"
+)
+
+const (
+	DefaultProxyPortStart = 20000
+	DefaultProxyPortEnd   = 20999
+)
+
+type tunnelKey struct {
+	nodeID    string
+	instID    string
+	guestPort int
+}
+
+type portTunnel struct {
+	key       tunnelKey
+	portName  string
+	localPort int
+	ln        net.Listener
+	srv       *http.Server
+}
+
+// PortTunnelManager allocates dedicated per-guest controller TCP/HTTP listener ports
+// so guest web apps (such as Gitea and llama.cpp) are served cleanly at root "/"
+// without path-prefix breakage, tunneled over the agent's outbound WebSocket http_proxy RPC.
+type PortTunnelManager struct {
+	hub       *Hub
+	bindHost  string
+	portStart int
+	portEnd   int
+
+	mu        sync.RWMutex
+	nextPort  int
+	tunnels   map[tunnelKey]*portTunnel
+	usedPorts map[int]bool
+}
+
+// NewPortTunnelManager creates a new PortTunnelManager over [portStart, portEnd].
+// If both portStart and portEnd are 0, defaults to 20000..20999.
+// If portStart < 0, dedicated port tunneling is disabled.
+func NewPortTunnelManager(hub *Hub, bindHost string, portStart, portEnd int) *PortTunnelManager {
+	if portStart == 0 && portEnd == 0 {
+		portStart = DefaultProxyPortStart
+		portEnd = DefaultProxyPortEnd
+	}
+	if portStart > 0 && portEnd < portStart {
+		portEnd = portStart
+	}
+	return &PortTunnelManager{
+		hub:       hub,
+		bindHost:  bindHost,
+		portStart: portStart,
+		portEnd:   portEnd,
+		nextPort:  portStart,
+		tunnels:   make(map[tunnelKey]*portTunnel),
+		usedPorts: make(map[int]bool),
+	}
+}
+
+func (m *PortTunnelManager) enabled() bool {
+	return m != nil && m.portStart > 0 && m.portEnd >= m.portStart
+}
+
+// SyncNode reconciles all active tunnels for a node based on its current instances.
+func (m *PortTunnelManager) SyncNode(nodeID string, instances []protocol.InstanceInfo) {
+	if !m.enabled() {
+		return
+	}
+
+	desired := make(map[tunnelKey]string)
+	for _, inst := range instances {
+		if inst.Status != protocol.StateRunning {
+			continue
+		}
+		for _, pm := range inst.Ports {
+			if pm.Guest <= 0 || pm.Guest > 65535 {
+				continue
+			}
+			k := tunnelKey{nodeID: nodeID, instID: inst.ID, guestPort: pm.Guest}
+			desired[k] = pm.Name
+		}
+	}
+
+	var toClose []*portTunnel
+	m.mu.Lock()
+	for k, t := range m.tunnels {
+		if k.nodeID != nodeID {
+			continue
+		}
+		if name, keep := desired[k]; keep {
+			t.portName = name
+			delete(desired, k)
+		} else {
+			delete(m.tunnels, k)
+			delete(m.usedPorts, t.localPort)
+			toClose = append(toClose, t)
+		}
+	}
+
+	for k, name := range desired {
+		if err := m.openTunnelLocked(k, name); err != nil {
+			log.Printf("[proxy-port] failed to allocate port for %s/%s:%d: %v", k.nodeID, k.instID, k.guestPort, err)
+		}
+	}
+	m.mu.Unlock()
+
+	for _, t := range toClose {
+		closeTunnel(t)
+	}
+}
+
+// SyncInstance reconciles tunnels for a single instance on a node.
+func (m *PortTunnelManager) SyncInstance(nodeID string, inst protocol.InstanceInfo) {
+	if !m.enabled() {
+		return
+	}
+
+	desired := make(map[tunnelKey]string)
+	if inst.Status == protocol.StateRunning {
+		for _, pm := range inst.Ports {
+			if pm.Guest <= 0 || pm.Guest > 65535 {
+				continue
+			}
+			k := tunnelKey{nodeID: nodeID, instID: inst.ID, guestPort: pm.Guest}
+			desired[k] = pm.Name
+		}
+	}
+
+	var toClose []*portTunnel
+	m.mu.Lock()
+	for k, t := range m.tunnels {
+		if k.nodeID != nodeID || k.instID != inst.ID {
+			continue
+		}
+		if name, keep := desired[k]; keep {
+			t.portName = name
+			delete(desired, k)
+		} else {
+			delete(m.tunnels, k)
+			delete(m.usedPorts, t.localPort)
+			toClose = append(toClose, t)
+		}
+	}
+
+	for k, name := range desired {
+		if err := m.openTunnelLocked(k, name); err != nil {
+			log.Printf("[proxy-port] failed to allocate port for %s/%s:%d: %v", k.nodeID, k.instID, k.guestPort, err)
+		}
+	}
+	m.mu.Unlock()
+
+	for _, t := range toClose {
+		closeTunnel(t)
+	}
+}
+
+// RemoveInstance closes all dedicated proxy ports for a deleted/stopped instance.
+func (m *PortTunnelManager) RemoveInstance(nodeID, instID string) {
+	if !m.enabled() {
+		return
+	}
+	var toClose []*portTunnel
+	m.mu.Lock()
+	for k, t := range m.tunnels {
+		if k.nodeID == nodeID && k.instID == instID {
+			delete(m.tunnels, k)
+			delete(m.usedPorts, t.localPort)
+			toClose = append(toClose, t)
+		}
+	}
+	m.mu.Unlock()
+	for _, t := range toClose {
+		closeTunnel(t)
+	}
+}
+
+// RemoveNode closes all dedicated proxy ports for a node (e.g. on disconnect or deletion).
+func (m *PortTunnelManager) RemoveNode(nodeID string) {
+	if !m.enabled() {
+		return
+	}
+	var toClose []*portTunnel
+	m.mu.Lock()
+	for k, t := range m.tunnels {
+		if k.nodeID == nodeID {
+			delete(m.tunnels, k)
+			delete(m.usedPorts, t.localPort)
+			toClose = append(toClose, t)
+		}
+	}
+	m.mu.Unlock()
+	for _, t := range toClose {
+		closeTunnel(t)
+	}
+}
+
+// CloseAll shuts down every active dedicated proxy listener.
+func (m *PortTunnelManager) CloseAll() {
+	if !m.enabled() {
+		return
+	}
+	var toClose []*portTunnel
+	m.mu.Lock()
+	for k, t := range m.tunnels {
+		delete(m.tunnels, k)
+		delete(m.usedPorts, t.localPort)
+		toClose = append(toClose, t)
+	}
+	m.mu.Unlock()
+	for _, t := range toClose {
+		closeTunnel(t)
+	}
+}
+
+// ServiceURLs returns the map of dedicated root-path URLs for a running instance.
+func (m *PortTunnelManager) ServiceURLs(controllerHost, nodeID string, inst protocol.InstanceInfo) map[string]string {
+	if !m.enabled() || inst.Status != protocol.StateRunning || len(inst.Ports) == 0 {
+		return nil
+	}
+	if controllerHost == "" {
+		controllerHost = "127.0.0.1"
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	urls := make(map[string]string)
+	for _, pm := range inst.Ports {
+		k := tunnelKey{nodeID: nodeID, instID: inst.ID, guestPort: pm.Guest}
+		t, ok := m.tunnels[k]
+		if !ok {
+			continue
+		}
+		key := strings.TrimSpace(pm.Name)
+		if key == "" {
+			key = "http"
+		}
+		if _, exists := urls[key]; exists {
+			key = fmt.Sprintf("%s-%d", key, pm.Guest)
+		}
+		hostPort := net.JoinHostPort(controllerHost, strconv.Itoa(t.localPort))
+		urls[key] = "http://" + hostPort + "/"
+	}
+	if len(urls) == 0 {
+		return nil
+	}
+	return urls
+}
+
+func (m *PortTunnelManager) openTunnelLocked(k tunnelKey, portName string) error {
+	span := m.portEnd - m.portStart + 1
+	if span <= 0 {
+		return fmt.Errorf("invalid proxy port range %d-%d", m.portStart, m.portEnd)
+	}
+
+	var (
+		ln        net.Listener
+		allocPort int
+		lastErr   error
+	)
+
+	startCandidate := m.nextPort
+	if startCandidate < m.portStart || startCandidate > m.portEnd {
+		startCandidate = m.portStart
+	}
+
+	for i := 0; i < span; i++ {
+		p := m.portStart + ((startCandidate - m.portStart + i) % span)
+		if m.usedPorts[p] {
+			continue
+		}
+		addr := fmt.Sprintf("%s:%d", m.bindHost, p)
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		ln = l
+		allocPort = p
+		m.nextPort = m.portStart + ((p - m.portStart + 1) % span)
+		break
+	}
+	if ln == nil {
+		if lastErr != nil {
+			return fmt.Errorf("no free port in %d-%d: %w", m.portStart, m.portEnd, lastErr)
+		}
+		return fmt.Errorf("no free port in %d-%d", m.portStart, m.portEnd)
+	}
+
+	srv := &http.Server{
+		Handler:           m.newProxyHandler(k.nodeID, k.instID, k.guestPort),
+		ReadHeaderTimeout: 15 * time.Second,
+	}
+
+	t := &portTunnel{
+		key:       k,
+		portName:  portName,
+		localPort: allocPort,
+		ln:        ln,
+		srv:       srv,
+	}
+	m.tunnels[k] = t
+	m.usedPorts[allocPort] = true
+
+	log.Printf("[proxy-port] listening on :%d -> %s/%s (127.0.0.1:%d)", allocPort, k.nodeID, k.instID, k.guestPort)
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Printf("[proxy-port] listener :%d stopped: %v", allocPort, err)
+		}
+	}()
+
+	return nil
+}
+
+func closeTunnel(t *portTunnel) {
+	if t == nil {
+		return
+	}
+	log.Printf("[proxy-port] closing :%d for %s/%s:%d", t.localPort, t.key.nodeID, t.key.instID, t.key.guestPort)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = t.srv.Shutdown(ctx)
+	_ = t.ln.Close()
+}
+
+func (m *PortTunnelManager) newProxyHandler(nodeID, instID string, guestPort int) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body []byte
+		var err error
+		if r.Body != nil {
+			body, err = io.ReadAll(io.LimitReader(r.Body, maxProxyBodyBytes))
+			if err != nil {
+				http.Error(w, "failed reading request body", http.StatusBadRequest)
+				return
+			}
+		}
+
+		fwdHeaders := make(map[string][]string, len(r.Header)+2)
+		for k, vals := range r.Header {
+			switch strings.ToLower(k) {
+			case "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade":
+				continue
+			case "cookie":
+				cleaned := stripCookieName(vals, sessionCookieName)
+				if len(cleaned) > 0 {
+					fwdHeaders[k] = cleaned
+				}
+			default:
+				fwdHeaders[k] = append([]string(nil), vals...)
+			}
+		}
+		if r.Host != "" {
+			fwdHeaders["X-Forwarded-Host"] = []string{r.Host}
+			fwdHeaders["X-Forwarded-Proto"] = []string{"http"}
+		}
+
+		reqPath := r.URL.Path
+		if reqPath == "" {
+			reqPath = "/"
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+
+		var proxyRes protocol.HTTPProxyResponse
+		err = m.hub.Call(ctx, nodeID, "http_proxy", protocol.HTTPProxyRequest{
+			InstanceID: instID,
+			Port:       guestPort,
+			Method:     r.Method,
+			Path:       reqPath,
+			RawQuery:   r.URL.RawQuery,
+			Headers:    fwdHeaders,
+			Body:       body,
+		}, &proxyRes)
+		if err != nil {
+			writeRPCError(w, err)
+			return
+		}
+
+		guestOriginLoopback := fmt.Sprintf("http://127.0.0.1:%d", guestPort)
+		guestOriginLocalhost := fmt.Sprintf("http://localhost:%d", guestPort)
+		for k, vals := range proxyRes.Headers {
+			lk := strings.ToLower(k)
+			if lk == "transfer-encoding" || lk == "connection" || lk == "content-length" {
+				continue
+			}
+			for _, v := range vals {
+				if lk == "location" && r.Host != "" {
+					if strings.HasPrefix(v, guestOriginLoopback) {
+						v = "http://" + r.Host + strings.TrimPrefix(v, guestOriginLoopback)
+					} else if strings.HasPrefix(v, guestOriginLocalhost) {
+						v = "http://" + r.Host + strings.TrimPrefix(v, guestOriginLocalhost)
+					}
+				}
+				w.Header().Add(k, v)
+			}
+		}
+
+		if proxyRes.StatusCode == 0 {
+			proxyRes.StatusCode = http.StatusOK
+		}
+		w.WriteHeader(proxyRes.StatusCode)
+		_, _ = w.Write(proxyRes.Body)
+	})
+}
+
+func stripCookieName(headerVals []string, dropName string) []string {
+	var out []string
+	for _, hv := range headerVals {
+		parts := strings.Split(hv, ";")
+		var kept []string
+		for _, part := range parts {
+			p := strings.TrimSpace(part)
+			if p == "" {
+				continue
+			}
+			name, _, _ := strings.Cut(p, "=")
+			if strings.TrimSpace(name) == dropName {
+				continue
+			}
+			kept = append(kept, p)
+		}
+		if len(kept) > 0 {
+			out = append(out, strings.Join(kept, "; "))
+		}
+	}
+	return out
+}

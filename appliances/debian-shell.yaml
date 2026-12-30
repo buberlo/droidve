@@ -11,8 +11,7 @@ runtime:
   arch: arm64
   base: debian-13
 image:
-  url: "local://debian13-minimal-arm64.tar.gz"
-  local: "debian13-minimal-arm64.tar.gz"
+  url: "controller:///api/v1/images/debian13-minimal-{arch}.tar.gz"
   sha256: ""
 start:
   command: ["/bin/sh", "-i"]

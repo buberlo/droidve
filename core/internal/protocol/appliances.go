@@ -15,6 +15,7 @@ type ApplianceManifest struct {
 	Kind         string                `json:"kind" yaml:"kind"`
 	Metadata     ApplianceMetadata     `json:"metadata" yaml:"metadata"`
 	Runtime      ApplianceRuntime      `json:"runtime" yaml:"runtime"`
+	Fakeroot     *bool                 `json:"fakeroot,omitempty" yaml:"fakeroot,omitempty"`
 	Image        ApplianceImage        `json:"image" yaml:"image"`
 	Start        ApplianceStart        `json:"start" yaml:"start"`
 	Ports        []PortMapping         `json:"ports" yaml:"ports"`
@@ -25,6 +26,9 @@ type ApplianceManifest struct {
 	License      ApplianceLicense      `json:"license" yaml:"license"`
 }
 
+// ApplianceSpec is an alias for ApplianceManifest for callers expecting that name.
+type ApplianceSpec = ApplianceManifest
+
 type ApplianceMetadata struct {
 	Name        string `json:"name" yaml:"name"`
 	DisplayName string `json:"displayName,omitempty" yaml:"displayName,omitempty"`
@@ -34,9 +38,10 @@ type ApplianceMetadata struct {
 }
 
 type ApplianceRuntime struct {
-	Adapter string `json:"adapter" yaml:"adapter"`
-	Arch    string `json:"arch" yaml:"arch"`
-	Base    string `json:"base" yaml:"base"`
+	Adapter  string `json:"adapter" yaml:"adapter"`
+	Arch     string `json:"arch" yaml:"arch"`
+	Base     string `json:"base" yaml:"base"`
+	Fakeroot *bool  `json:"fakeroot,omitempty" yaml:"fakeroot,omitempty"`
 }
 
 type ApplianceImage struct {
@@ -70,6 +75,47 @@ type ApplianceLicense struct {
 	Notes string `json:"notes,omitempty" yaml:"notes,omitempty"`
 }
 
+// BoolPtr returns a pointer to a boolean value.
+func BoolPtr(v bool) *bool {
+	return &v
+}
+
+// EffectiveFakeroot returns the configured fakeroot pointer from runtime or top-level manifest.
+// A nil value means default (true).
+func (m ApplianceManifest) EffectiveFakeroot() *bool {
+	if m.Runtime.Fakeroot != nil {
+		return m.Runtime.Fakeroot
+	}
+	return m.Fakeroot
+}
+
+// FakerootEnabled returns true when fakeroot is nil or explicitly true.
+func FakerootEnabled(f *bool) bool {
+	return f == nil || *f
+}
+
+// NormalizeArch normalizes common CPU architecture names to DroidVE's canonical values (arm64 / amd64).
+func NormalizeArch(arch string) string {
+	switch strings.ToLower(strings.TrimSpace(arch)) {
+	case "aarch64", "arm64", "arm64-v8a":
+		return "arm64"
+	case "x86_64", "amd64", "x64":
+		return "amd64"
+	case "":
+		return "arm64"
+	default:
+		return strings.ToLower(strings.TrimSpace(arch))
+	}
+}
+
+// ResolveImageURL substitutes {arch} placeholders in an image URL using the normalized architecture.
+func ResolveImageURL(rawURL, arch string) string {
+	if rawURL == "" {
+		return ""
+	}
+	return strings.ReplaceAll(rawURL, "{arch}", NormalizeArch(arch))
+}
+
 // BuiltinAppliances returns the default catalog shipped inside the controller binary.
 func BuiltinAppliances() []ApplianceManifest {
 	return []ApplianceManifest{
@@ -84,21 +130,23 @@ func BuiltinAppliances() []ApplianceManifest {
 				Description: "Lightweight self-hosted Git service with web UI, pull requests, and CI hooks.",
 			},
 			Runtime: ApplianceRuntime{
-				Adapter: "linux-pocketlinux",
-				Arch:    "arm64",
-				Base:    "debian-13",
+				Adapter:  "linux-pocketlinux",
+				Arch:     "arm64",
+				Base:     "debian-13",
+				Fakeroot: BoolPtr(false),
 			},
+			Fakeroot: BoolPtr(false),
 			Image: ApplianceImage{
-				URL:   "local://gitea-debian13-arm64.tar.gz",
-				Local: "gitea-debian13-arm64.tar.gz",
+				URL:   "controller:///api/v1/images/gitea-debian13-{arch}.tar.gz",
+				Local: "gitea-debian13-{arch}.tar.gz",
 			},
 			Start: ApplianceStart{
-				Command: []string{"/opt/gitea/gitea", "web"},
+				Command: []string{"/opt/gitea/start-gitea.sh"},
 				Env: map[string]string{
-					"GITEA__server__HTTP_ADDR": "127.0.0.1",
-					"GITEA__server__HTTP_PORT": "13001",
-					"GITEA_WORK_DIR":           "/var/lib/gitea",
-					"HOME":                     "/var/lib/gitea",
+					"GITEA_HTTP_PORT": "13001",
+					"GITEA_WORK_DIR":  "/var/lib/gitea",
+					"HOME":            "/var/lib/gitea",
+					"GODEBUG":         "asyncpreemptoff=1",
 				},
 				WorkDir: "/var/lib/gitea",
 			},
@@ -130,9 +178,9 @@ func BuiltinAppliances() []ApplianceManifest {
 			Metadata: ApplianceMetadata{
 				Name:        "llama-cpp",
 				DisplayName: "llama.cpp Inference Server",
-				Version:     "b5000",
+				Version:     "b13810",
 				Category:    "Edge Inference",
-				Description: "OpenAI-compatible local LLM inference server running GGUF models on CPU or Vulkan.",
+				Description: "OpenAI-compatible local LLM inference server for GGUF models on CPU.",
 			},
 			Runtime: ApplianceRuntime{
 				Adapter: "linux-pocketlinux",
@@ -140,19 +188,13 @@ func BuiltinAppliances() []ApplianceManifest {
 				Base:    "debian-13",
 			},
 			Image: ApplianceImage{
-				URL:   "local://llama-cpp-debian13-arm64.tar.gz",
-				Local: "llama-cpp-debian13-arm64.tar.gz",
+				URL:   "controller:///api/v1/images/llama-cpp-debian13-{arch}.tar.gz",
+				Local: "llama-cpp-debian13-{arch}.tar.gz",
 			},
 			Start: ApplianceStart{
-				Command: []string{
-					"/opt/llama.cpp/llama-server",
-					"--host", "127.0.0.1",
-					"--port", "18001",
-					"--model", "/models/model.gguf",
-					"--ctx-size", "2048",
-				},
+				Command: []string{"/opt/llama.cpp/start-llama.sh"},
 				Env: map[string]string{
-					"LLAMA_SERVER_PORT": "18001",
+					"LLAMA_PORT": "18001",
 				},
 				WorkDir: "/opt/llama.cpp",
 			},
@@ -175,7 +217,7 @@ func BuiltinAppliances() []ApplianceManifest {
 			},
 			License: ApplianceLicense{
 				Image: "MIT (llama.cpp) + Debian DFSG",
-				Notes: "GGUF model weights are provided separately by the user.",
+				Notes: "CPU-only inference; GGUF model weights are stored under /models.",
 			},
 		},
 		{
@@ -194,11 +236,11 @@ func BuiltinAppliances() []ApplianceManifest {
 				Base:    "debian-13",
 			},
 			Image: ApplianceImage{
-				URL:   "local://debian13-minimal-arm64.tar.gz",
-				Local: "debian13-minimal-arm64.tar.gz",
+				URL:   "controller:///api/v1/images/debian13-minimal-{arch}.tar.gz",
+				Local: "debian13-minimal-{arch}.tar.gz",
 			},
 			Start: ApplianceStart{
-				Command: []string{"/bin/sh", "-i"},
+				Command: []string{"/bin/bash", "-l"},
 				Env: map[string]string{
 					"TERM": "xterm-256color",
 					"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
@@ -225,35 +267,45 @@ func BuiltinAppliances() []ApplianceManifest {
 	}
 }
 
-// LoadAppliances merges built-in appliances with any YAML manifests found in dir.
-func LoadAppliances(dir string) []ApplianceManifest {
+// LoadAppliances merges built-in appliances with any YAML manifests found in dirs.
+func LoadAppliances(dirs ...string) []ApplianceManifest {
 	byName := make(map[string]ApplianceManifest)
 	for _, a := range BuiltinAppliances() {
 		byName[a.Metadata.Name] = a
 	}
 
-	if dir != "" {
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
 		entries, err := os.ReadDir(dir)
-		if err == nil {
-			for _, e := range entries {
-				if e.IsDir() {
-					continue
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			lower := strings.ToLower(e.Name())
+			if !strings.HasSuffix(lower, ".yaml") && !strings.HasSuffix(lower, ".yml") {
+				continue
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+			if err != nil {
+				continue
+			}
+			var m ApplianceManifest
+			if err := yaml.Unmarshal(raw, &m); err != nil {
+				continue
+			}
+			if m.Metadata.Name != "" {
+				if m.Fakeroot == nil && m.Runtime.Fakeroot != nil {
+					m.Fakeroot = m.Runtime.Fakeroot
 				}
-				lower := strings.ToLower(e.Name())
-				if !strings.HasSuffix(lower, ".yaml") && !strings.HasSuffix(lower, ".yml") {
-					continue
+				if m.Runtime.Fakeroot == nil && m.Fakeroot != nil {
+					m.Runtime.Fakeroot = m.Fakeroot
 				}
-				raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
-				if err != nil {
-					continue
-				}
-				var m ApplianceManifest
-				if err := yaml.Unmarshal(raw, &m); err != nil {
-					continue
-				}
-				if m.Metadata.Name != "" {
-					byName[m.Metadata.Name] = m
-				}
+				byName[m.Metadata.Name] = m
 			}
 		}
 	}

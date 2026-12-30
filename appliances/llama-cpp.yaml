@@ -3,31 +3,21 @@ kind: Appliance
 metadata:
   name: llama-cpp
   displayName: llama.cpp Inference Server
-  version: b5000
+  version: b13810
   category: Edge Inference
-  description: OpenAI-compatible local LLM inference server for GGUF models on CPU or Vulkan.
+  description: OpenAI-compatible local LLM inference server for GGUF models on CPU.
 runtime:
   adapter: linux-pocketlinux
   arch: arm64
   base: debian-13
 image:
-  url: "local://llama-cpp-debian13-arm64.tar.gz"
-  local: "llama-cpp-debian13-arm64.tar.gz"
+  url: "controller:///api/v1/images/llama-cpp-debian13-{arch}.tar.gz"
   sha256: ""
 start:
-  command:
-    - "/opt/llama.cpp/llama-server"
-    - "--host"
-    - "127.0.0.1"
-    - "--port"
-    - "18001"
-    - "--model"
-    - "/models/model.gguf"
-    - "--ctx-size"
-    - "2048"
+  command: ["/opt/llama.cpp/start-llama.sh"]
   workdir: "/opt/llama.cpp"
   env:
-    LLAMA_SERVER_PORT: "18001"
+    LLAMA_PORT: "18001"
 ports:
   - name: http
     guest: 18001
@@ -45,4 +35,4 @@ requirements:
   headless: true
 license:
   image: "MIT (llama.cpp) + Debian DFSG"
-  notes: "GGUF model weights are managed separately by the user and mounted at /models."
+  notes: "Includes SmolLM2-135M-Instruct Q4_K_M (Apache-2.0) at /models/model.gguf."

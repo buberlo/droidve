@@ -27,12 +27,17 @@ const (
 	maxLogFileBytes    = 8 * 1024 * 1024 // rotate at 8 MiB to protect flash storage
 )
 
+// ImageFetcher downloads and verifies a remote appliance archive (controller://, http://, https://)
+// into local cache and returns the local filesystem path.
+type ImageFetcher func(ctx context.Context, rawURL, expectedSHA256, arch string) (string, error)
+
 // PocketLinuxConfig configures the PocketLinuxAdapter.
 type PocketLinuxConfig struct {
 	DataDir      string
-	RuntimeBin   string // path to droidve-runtime binary; empty enables host-exec fallback
-	ExtractBin   string // optional path to droidve-extract binary
-	ApplianceDir string // directory containing prebuilt rootfs tarballs
+	RuntimeBin   string       // path to droidve-runtime binary; empty enables host-exec fallback
+	ExtractBin   string       // optional path to droidve-extract binary
+	ApplianceDir string       // directory containing prebuilt rootfs tarballs
+	ImageFetcher ImageFetcher // optional fetcher for controller:// and http(s):// rootfs sources
 }
 
 type managedInstance struct {
@@ -122,6 +127,9 @@ func NewPocketLinuxAdapter(cfg PocketLinuxConfig) (*PocketLinuxAdapter, error) {
 	instRoot := filepath.Join(cfg.DataDir, "instances")
 	if err := os.MkdirAll(instRoot, 0o755); err != nil {
 		return nil, fmt.Errorf("create instances dir: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "tmp"), 0o700); err != nil {
+		return nil, fmt.Errorf("create runtime tmp dir: %w", err)
 	}
 
 	a := &PocketLinuxAdapter{
@@ -281,32 +289,64 @@ func (a *PocketLinuxAdapter) provisionRootfs(ctx context.Context, spec protocol.
 	if src == "" {
 		return nil
 	}
-	resolved := src
-	if !filepath.IsAbs(resolved) && a.cfg.ApplianceDir != "" {
-		candidate := filepath.Join(a.cfg.ApplianceDir, resolved)
-		if _, err := os.Stat(candidate); err == nil {
-			resolved = candidate
+	src = protocol.ResolveImageURL(src, spec.Arch)
+
+	var resolved string
+	if strings.HasPrefix(src, "controller://") || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+		if a.cfg.ImageFetcher == nil {
+			return fmt.Errorf("cannot fetch remote rootfs %q: no image fetcher configured", src)
+		}
+		localPath, err := a.cfg.ImageFetcher(ctx, src, spec.RootfsSHA256, spec.Arch)
+		if err != nil {
+			return err
+		}
+		resolved = localPath
+	} else {
+		resolved = strings.TrimPrefix(src, "local://")
+		if !filepath.IsAbs(resolved) && a.cfg.ApplianceDir != "" {
+			candidate := filepath.Join(a.cfg.ApplianceDir, resolved)
+			if _, err := os.Stat(candidate); err == nil {
+				resolved = candidate
+			}
+		}
+		if _, err := os.Stat(resolved); err != nil {
+			// In host-exec fallback mode, allow missing local rootfs tarball so tests/dev work seamlessly
+			if a.useHostExec(spec) {
+				log.Printf("[runtime] host-exec mode: ignoring missing rootfs_source %q", src)
+				return nil
+			}
+			return fmt.Errorf("rootfs source %q not found: %w", resolved, err)
 		}
 	}
+
 	info, err := os.Stat(resolved)
 	if err != nil {
-		// In host-exec fallback mode, allow missing rootfs tarball so tests/dev work seamlessly
-		if a.useHostExec(spec) {
-			log.Printf("[runtime] host-exec mode: ignoring missing rootfs_source %q", src)
-			return nil
-		}
 		return fmt.Errorf("rootfs source %q not found: %w", resolved, err)
 	}
 	if info.IsDir() {
 		return CopyDir(resolved, dstRootfs)
 	}
-	// Archive extraction: use --extract-bin if provided, else pure-Go tar/gz extractor
+	if spec.RootfsSHA256 != "" {
+		gotSum, err := FileSHA256(resolved)
+		if err != nil {
+			return fmt.Errorf("hash rootfs archive %q: %w", resolved, err)
+		}
+		if !strings.EqualFold(gotSum, spec.RootfsSHA256) {
+			return fmt.Errorf("rootfs archive SHA-256 mismatch: expected %s got %s", spec.RootfsSHA256, gotSum)
+		}
+	}
+
+	// Archive extraction: use --extract-bin if provided, else pure-Go tar.gz extractor
 	if a.cfg.ExtractBin != "" {
-		cmd := exec.CommandContext(ctx, a.cfg.ExtractBin, resolved, dstRootfs)
+		cmd := exec.CommandContext(ctx, a.cfg.ExtractBin, "--extract", resolved, "--dest", dstRootfs)
+		cmd.Env = append(os.Environ(), "TMPDIR="+filepath.Join(a.cfg.DataDir, "tmp"))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("droidve-extract failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		return nil
+	}
+	if strings.HasSuffix(strings.ToLower(resolved), ".tar.zst") {
+		return fmt.Errorf("cannot extract .tar.zst archive %q without --extract-bin (droidve-extract)", filepath.Base(resolved))
 	}
 	return ExtractTarGz(resolved, dstRootfs)
 }
@@ -340,7 +380,11 @@ func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.Ins
 			cmd.Dir = mi.dataDir
 		}
 	} else {
-		args := []string{"--root", mi.rootfsDir, "--instance-id", spec.ID, "--"}
+		args := []string{"--root", mi.rootfsDir, "--instance-id", spec.ID}
+		if spec.Fakeroot != nil && !*spec.Fakeroot {
+			args = append(args, "--fakeroot", "0")
+		}
+		args = append(args, "--")
 		args = append(args, spec.Command...)
 		cmd = exec.Command(a.cfg.RuntimeBin, args...)
 		cmd.Dir = mi.dir
@@ -632,6 +676,10 @@ func (a *PocketLinuxAdapter) Clone(ctx context.Context, id, newName string) (pro
 	newSpec.ID = newID
 	newSpec.Name = newName
 	newSpec.CreatedAt = time.Now().UTC()
+	if srcSpec.Fakeroot != nil {
+		v := *srcSpec.Fakeroot
+		newSpec.Fakeroot = &v
+	}
 	// Copy slices/maps cleanly and avoid LAN port collisions by clearing LAN forward on clone
 	if len(srcSpec.Command) > 0 {
 		newSpec.Command = append([]string(nil), srcSpec.Command...)
@@ -940,11 +988,17 @@ func (mi *managedInstance) snapshotInfo() protocol.InstanceInfo {
 	if mi.status == protocol.StateRunning && mi.pid > 0 {
 		ramMB = ProcessRAMMiB(mi.pid)
 	}
+	var fakerootCopy *bool
+	if mi.spec.Fakeroot != nil {
+		v := *mi.spec.Fakeroot
+		fakerootCopy = &v
+	}
 	return protocol.InstanceInfo{
 		ID:              mi.spec.ID,
 		Name:            mi.spec.Name,
 		Appliance:       mi.spec.Appliance,
 		Adapter:         mi.spec.Adapter,
+		Fakeroot:        fakerootCopy,
 		Status:          mi.status,
 		PID:             mi.pid,
 		ExitCode:        mi.exitCode,

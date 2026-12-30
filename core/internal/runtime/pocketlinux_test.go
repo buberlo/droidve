@@ -185,4 +185,59 @@ func TestPocketLinuxRuntimeBinaryInvocation(t *testing.T) {
 	if !strings.Contains(logs, expected) {
 		t.Fatalf("expected droidve-runtime args %q in logs, got %q", expected, logs)
 	}
+	if strings.Contains(logs, "--fakeroot") {
+		t.Fatalf("did not expect --fakeroot when Fakeroot is nil, got %q", logs)
+	}
+}
+
+func TestPocketLinuxFakerootFalseFlag(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+
+	mockBin := filepath.Join(t.TempDir(), "droidve-runtime")
+	script := "#!/bin/sh\necho \"MOCK_RUNTIME_ARGS:$*\"\nsleep 2\n"
+	if err := os.WriteFile(mockBin, []byte(script), 0o755); err != nil {
+		t.Fatalf("write mock runtime: %v", err)
+	}
+
+	adapter, err := NewPocketLinuxAdapter(PocketLinuxConfig{
+		DataDir:    dataDir,
+		RuntimeBin: mockBin,
+	})
+	if err != nil {
+		t.Fatalf("NewPocketLinuxAdapter: %v", err)
+	}
+
+	inst, err := adapter.Create(ctx, protocol.InstanceSpec{
+		ID:       "vm-gitea1",
+		Name:     "gitea-test",
+		Adapter:  AdapterPocketLinux,
+		Fakeroot: protocol.BoolPtr(false),
+		Command:  []string{"/opt/gitea/start-gitea.sh"},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if inst.Fakeroot == nil || *inst.Fakeroot != false {
+		t.Fatalf("expected Fakeroot=false on InstanceInfo, got %v", inst.Fakeroot)
+	}
+	if _, err := adapter.Start(ctx, inst.ID); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer adapter.Stop(ctx, inst.ID)
+
+	deadline := time.Now().Add(3 * time.Second)
+	var logs string
+	for time.Now().Before(deadline) {
+		logs, _ = adapter.Logs(ctx, inst.ID, 50)
+		if strings.Contains(logs, "MOCK_RUNTIME_ARGS:") {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	expected := "--root " + inst.RootfsPath + " --instance-id vm-gitea1 --fakeroot 0 -- /opt/gitea/start-gitea.sh"
+	if !strings.Contains(logs, expected) {
+		t.Fatalf("expected droidve-runtime args %q in logs, got %q", expected, logs)
+	}
 }

@@ -76,6 +76,8 @@ void install_seccomp_and_signals() {
     struct sigaction sa{};
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
     sigemptyset(&sa.sa_mask);
+    // Defer Go async-preemption (SIGURG) while emulating a syscall on the altstack.
+    sigaddset(&sa.sa_mask, SIGURG);
     sa.sa_sigaction = plx_on_sigsys;
     if (sigaction(SIGSYS, &sa, nullptr) != 0) {
         fprintf(stderr, "[plx] sigaction(SIGSYS) failed: %s\n", strerror(errno));

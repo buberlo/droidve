@@ -15,7 +15,7 @@ import (
 	"github.com/buberlo/droidve/internal/discovery"
 )
 
-var version = "0.1.0-mvp"
+var version = "0.1.1-mvp"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
@@ -74,20 +74,24 @@ func runController(ctx context.Context, args []string) error {
 	plainHTTP := fs.Bool("http", false, "Serve plain HTTP instead of HTTPS (for local testing)")
 	publicURL := fs.String("public-url", "", "Override advertised controller URL in QR codes and LAN discovery")
 	discoveryPort := fs.Int("discovery-port", discovery.DefaultPort, "UDP LAN discovery port (0 to disable)")
-	applianceDir := fs.String("appliance-dir", "", "Optional directory with droidve/v1 appliance YAML files")
+	applianceDir := fs.String("appliance-dir", os.Getenv("DROIDVE_APPLIANCE_DIR"), "Directory with appliance YAML manifests and .tar.gz/.tar.zst rootfs images (default: <data-dir>/appliances, fallback: ./appliances)")
+	proxyPortStart := fs.Int("proxy-port-start", controller.DefaultProxyPortStart, "Start of dedicated per-guest HTTP proxy port range (0 or negative to disable)")
+	proxyPortEnd := fs.Int("proxy-port-end", controller.DefaultProxyPortEnd, "End of dedicated per-guest HTTP proxy port range")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
 	srv, err := controller.New(controller.Config{
-		ListenAddr:    *listen,
-		DataDir:       *dataDir,
-		AdminPassword: *adminPassword,
-		PlainHTTP:     *plainHTTP,
-		PublicURL:     *publicURL,
-		DiscoveryPort: *discoveryPort,
-		ApplianceDir:  *applianceDir,
-		Version:       version,
+		ListenAddr:     *listen,
+		DataDir:        *dataDir,
+		AdminPassword:  *adminPassword,
+		PlainHTTP:      *plainHTTP,
+		PublicURL:      *publicURL,
+		DiscoveryPort:  *discoveryPort,
+		ApplianceDir:   *applianceDir,
+		ProxyPortStart: *proxyPortStart,
+		ProxyPortEnd:   *proxyPortEnd,
+		Version:        version,
 	})
 	if err != nil {
 		return err

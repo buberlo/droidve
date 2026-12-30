@@ -8,6 +8,9 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,14 +23,16 @@ import (
 
 // Config configures the DroidVE controller server.
 type Config struct {
-	ListenAddr    string
-	DataDir       string
-	AdminPassword string
-	PlainHTTP     bool
-	PublicURL     string
-	DiscoveryPort int
-	ApplianceDir  string
-	Version       string
+	ListenAddr     string
+	DataDir        string
+	AdminPassword  string
+	PlainHTTP      bool
+	PublicURL      string
+	DiscoveryPort  int
+	ApplianceDir   string
+	ProxyPortStart int
+	ProxyPortEnd   int
+	Version        string
 }
 
 // Server is the DroidVE central control plane + embedded Proxmox-style Web UI.
@@ -35,6 +40,10 @@ type Server struct {
 	cfg           Config
 	store         *store.Store
 	hub           *Hub
+	tunnels       *PortTunnelManager
+	applianceDir  string
+	fallbackDir   string
+	imageHashes   *imageHashCache
 	tlsInfo       *crypto.ClusterTLS
 	caFingerprint string
 	version       string
@@ -52,7 +61,26 @@ func New(cfg Config) (*Server, error) {
 		cfg.DataDir = "./controller-data"
 	}
 	if cfg.Version == "" {
-		cfg.Version = "0.1.0-mvp"
+		cfg.Version = "0.1.1-mvp"
+	}
+
+	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "tmp"), 0o700); err != nil {
+		return nil, fmt.Errorf("create controller tmp dir: %w", err)
+	}
+	if os.Getenv("TMPDIR") == "" {
+		_ = os.Setenv("TMPDIR", filepath.Join(cfg.DataDir, "tmp"))
+	}
+
+	applianceDir := strings.TrimSpace(cfg.ApplianceDir)
+	fallbackDir := ""
+	if applianceDir == "" {
+		if envDir := strings.TrimSpace(os.Getenv("DROIDVE_APPLIANCE_DIR")); envDir != "" {
+			applianceDir = envDir
+		} else {
+			applianceDir = filepath.Join(cfg.DataDir, "appliances")
+			_ = os.MkdirAll(applianceDir, 0o755)
+			fallbackDir = "./appliances"
+		}
 	}
 
 	st, err := store.Open(cfg.DataDir)
@@ -80,10 +108,30 @@ func New(cfg Config) (*Server, error) {
 		fp = tlsInfo.CAFingerprint
 	}
 
+	bindHost := ""
+	if h, _, err := net.SplitHostPort(cfg.ListenAddr); err == nil && (h == "127.0.0.1" || h == "localhost" || h == "::1") {
+		bindHost = h
+	}
+
+	hub := NewHub(st)
+	tunnels := NewPortTunnelManager(hub, bindHost, cfg.ProxyPortStart, cfg.ProxyPortEnd)
+	hub.SetCallbacks(
+		func(nodeID string, hb protocol.HostMetrics) {
+			tunnels.SyncNode(nodeID, hb.Instances)
+		},
+		func(nodeID string) {
+			tunnels.RemoveNode(nodeID)
+		},
+	)
+
 	s := &Server{
 		cfg:           cfg,
 		store:         st,
-		hub:           NewHub(st),
+		hub:           hub,
+		tunnels:       tunnels,
+		applianceDir:  applianceDir,
+		fallbackDir:   fallbackDir,
+		imageHashes:   newImageHashCache(),
 		tlsInfo:       tlsInfo,
 		caFingerprint: fp,
 		version:       cfg.Version,
@@ -107,13 +155,86 @@ func (s *Server) Hub() *Hub {
 	return s.hub
 }
 
+// Tunnels returns the dedicated per-guest PortTunnelManager.
+func (s *Server) Tunnels() *PortTunnelManager {
+	return s.tunnels
+}
+
+// ApplianceDir returns the primary appliance image & manifest directory.
+func (s *Server) ApplianceDir() string {
+	return s.applianceDir
+}
+
+func (s *Server) applianceDirs() []string {
+	dirs := []string{}
+	if s.applianceDir != "" {
+		dirs = append(dirs, s.applianceDir)
+	}
+	if s.fallbackDir != "" && s.fallbackDir != s.applianceDir {
+		absPrimary, err1 := filepath.Abs(s.applianceDir)
+		absFallback, err2 := filepath.Abs(s.fallbackDir)
+		if err1 != nil || err2 != nil || absPrimary != absFallback {
+			if info, err := os.Stat(s.fallbackDir); err == nil && info.IsDir() {
+				dirs = append(dirs, s.fallbackDir)
+			}
+		}
+	}
+	return dirs
+}
+
 // Fingerprint returns the Cluster CA SHA-256 hex fingerprint (empty in --http mode).
 func (s *Server) Fingerprint() string {
 	return s.caFingerprint
 }
 
 func (s *Server) appliances() []protocol.ApplianceManifest {
-	return protocol.LoadAppliances(s.cfg.ApplianceDir)
+	// Load fallback first so primary applianceDir overrides fallback YAML manifests if both exist.
+	dirs := s.applianceDirs()
+	if len(dirs) > 1 {
+		ordered := make([]string, len(dirs))
+		for i := range dirs {
+			ordered[i] = dirs[len(dirs)-1-i]
+		}
+		return protocol.LoadAppliances(ordered...)
+	}
+	return protocol.LoadAppliances(dirs...)
+}
+
+func (s *Server) controllerHostForRequest(r *http.Request) string {
+	if r != nil && r.Host != "" {
+		if h, _, err := net.SplitHostPort(r.Host); err == nil && h != "" {
+			return h
+		}
+		if !strings.Contains(r.Host, ":") {
+			return r.Host
+		}
+	}
+	if pub := s.PublicURL(r); pub != "" {
+		if u, err := url.Parse(pub); err == nil && u.Hostname() != "" {
+			return u.Hostname()
+		}
+	}
+	return crypto.PreferredLANIP()
+}
+
+func (s *Server) decorateInstance(r *http.Request, nodeID string, inst *protocol.InstanceInfo) {
+	if inst == nil || s.tunnels == nil {
+		return
+	}
+	host := s.controllerHostForRequest(r)
+	inst.ServiceURLs = s.tunnels.ServiceURLs(host, nodeID, *inst)
+}
+
+func (s *Server) decorateNodes(r *http.Request, nodes []*protocol.NodeRecord) {
+	if s.tunnels == nil {
+		return
+	}
+	host := s.controllerHostForRequest(r)
+	for _, n := range nodes {
+		for i := range n.Instances {
+			n.Instances[i].ServiceURLs = s.tunnels.ServiceURLs(host, n.ID, n.Instances[i])
+		}
+	}
 }
 
 func (s *Server) findAppliance(name string) (protocol.ApplianceManifest, bool) {
@@ -172,6 +293,9 @@ func (s *Server) buildRouter() http.Handler {
 	mux.Handle("POST /api/v1/nodes/{node}/approve", auth(http.HandlerFunc(s.handleApproveNode)))
 	mux.Handle("DELETE /api/v1/nodes/{node}", auth(http.HandlerFunc(s.handleDeleteNode)))
 	mux.Handle("GET /api/v1/appliances", auth(http.HandlerFunc(s.handleListAppliances)))
+	mux.Handle("GET /api/v1/images", s.requireAuthOrAgent(http.HandlerFunc(s.handleListImages)))
+	mux.Handle("GET /api/v1/images/{filename}", s.requireAuthOrAgent(http.HandlerFunc(s.handleDownloadImage)))
+	mux.Handle("HEAD /api/v1/images/{filename}", s.requireAuthOrAgent(http.HandlerFunc(s.handleDownloadImage)))
 	mux.Handle("GET /api/v1/tasks", auth(http.HandlerFunc(s.handleListTasks)))
 
 	mux.Handle("GET /api/v1/nodes/{node}/instances", auth(http.HandlerFunc(s.handleListInstances)))
@@ -289,6 +413,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	go func() {
 		<-ctx.Done()
+		s.tunnels.CloseAll()
 		s.hub.Shutdown()
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

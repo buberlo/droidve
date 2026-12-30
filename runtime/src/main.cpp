@@ -209,22 +209,10 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Allocate dedicated 256 KB altstack for SIGSYS (prevents self-munmap during execve).
-    void* alt = mmap(nullptr, plx::kAltStackSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (alt == MAP_FAILED) {
-        fprintf(stderr, "[plx] altstack mmap failed: %s\n", strerror(errno));
-        return 1;
-    }
-    stack_t ss{};
-    ss.ss_sp = alt;
-    ss.ss_size = plx::kAltStackSize;
-    ss.ss_flags = 0;
-    if (sigaltstack(&ss, nullptr) != 0) {
-        fprintf(stderr, "[plx] sigaltstack failed: %s\n", strerror(errno));
-        return 1;
-    }
-    plx::g_state.altstack_base = reinterpret_cast<uint64_t>(alt);
-    plx::g_state.altstack_size = plx::kAltStackSize;
+    // Do NOT install a single process-wide sigaltstack: clone(CLONE_THREAD) inherits it
+    // across OS threads, causing concurrent SIGSYS traps (and Go's minitSignalStack) to
+    // share and corrupt the same stack. Keeping SA_ONSTACK without a host altstack lets
+    // C/C++ threads use their own per-thread stacks and Go allocate per-thread gsignal stacks.
 
     // Capture our runtime/text ranges BEFORE loading the guest ELF.
     plx::capture_host_ranges();

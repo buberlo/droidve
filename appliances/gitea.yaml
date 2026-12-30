@@ -9,19 +9,19 @@ metadata:
 runtime:
   adapter: linux-pocketlinux
   arch: arm64
+  fakeroot: false
   base: debian-13
 image:
-  url: "local://gitea-debian13-arm64.tar.gz"
-  local: "gitea-debian13-arm64.tar.gz"
+  url: "controller:///api/v1/images/gitea-debian13-{arch}.tar.gz"
   sha256: ""
 start:
-  command: ["/opt/gitea/gitea", "web"]
+  command: ["/opt/gitea/start-gitea.sh"]
   workdir: "/var/lib/gitea"
   env:
-    GITEA__server__HTTP_ADDR: "127.0.0.1"
-    GITEA__server__HTTP_PORT: "13001"
+    GITEA_HTTP_PORT: "13001"
     GITEA_WORK_DIR: "/var/lib/gitea"
     HOME: "/var/lib/gitea"
+    GODEBUG: "asyncpreemptoff=1"
 ports:
   - name: http
     guest: 13001

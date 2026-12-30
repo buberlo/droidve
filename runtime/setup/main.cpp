@@ -85,6 +85,22 @@ bool sanitize_rel_path(const std::string& raw, std::string& out) {
     return true;
 }
 
+// Guest links can be absolute. Never follow one as a host directory while
+// unpacking subsequent entries, even if the entry itself looks relative.
+bool safe_parents(const std::string& dest, const std::string& rel, bool include_leaf) {
+    size_t pos = 0;
+    for (;;) {
+        pos = rel.find('/', pos);
+        if (pos == std::string::npos && !include_leaf) return true;
+        std::string path = dest + "/" + rel.substr(0, pos);
+        struct stat st{};
+        if (lstat(path.c_str(), &st) < 0) return errno == ENOENT;
+        if (!S_ISDIR(st.st_mode)) return false;
+        if (pos == std::string::npos) return true;
+        ++pos;
+    }
+}
+
 uint64_t parse_octal(const char* s, size_t n) {
     uint64_t v = 0;
     size_t i = 0;
@@ -203,21 +219,29 @@ public:
                     fprintf(stderr, "[droidve-extract] gzip error: %d\n", rc);
                     return -1;
                 }
-                if (consumed == 0 && produced == 0 && eof_) break;
+                if (consumed == 0 && produced == 0) {
+                    fprintf(stderr, "[droidve-extract] incomplete gzip stream\n");
+                    return -1;
+                }
             }
         }
         return static_cast<ssize_t>(total);
     }
 
     // Drain remaining compressed input so SHA-256 covers the entire raw file/stream.
-    void drain_sha() {
+    bool finish() {
         uint8_t tmp[65536];
+        // Tar ends before gzip padding and the CRC/size trailer.
+        while (fmt_ == Format::Gzip && !gz_done_) {
+            if (read(tmp, sizeof(tmp)) < 0) return false;
+        }
         while (!eof_) {
             size_t got = fread(tmp, 1, sizeof(tmp), fp_);
             if (got == 0) break;
             sha_.update(tmp, got);
             raw_bytes_ += got;
         }
+        return !ferror(fp_);
     }
 
     std::string sha256_hex() { return sha_.final_hex(); }
@@ -330,7 +354,8 @@ int main(int argc, char** argv) {
             return 1;
         }
         if (got < 512) {
-            if (!read_exact(reader, hdr + got, static_cast<size_t>(512 - got))) break;
+            fprintf(stderr, "[droidve-extract] incomplete tar header\n");
+            return 1;
         }
         bool all_zero = true;
         for (size_t i = 0; i < 512; ++i) {
@@ -353,7 +378,7 @@ int main(int argc, char** argv) {
                 if (fp != stdin) fclose(fp);
                 return 1;
             }
-            if (pad > 0 && !skip_exact(reader, pad)) break;
+            if (pad > 0 && !skip_exact(reader, pad)) return 1;
             if (!meta.empty() && meta.back() == '\0' && (typeflag == 'L' || typeflag == 'K')) {
                 meta.pop_back();
             }
@@ -394,22 +419,24 @@ int main(int argc, char** argv) {
         pax_has_uid = pax_has_gid = pax_has_size = false;
 
         std::string rel;
-        if (!sanitize_rel_path(name, rel)) {
+        if (!sanitize_rel_path(name, rel) || !safe_parents(dest, rel, typeflag == '5')) {
             fprintf(stderr, "[droidve-extract] rejecting unsafe path: %s\n", name.c_str());
-            if (!skip_exact(reader, size + pad)) break;
-            continue;
+            return 1;
         }
         if (rel.empty()) {
-            if (!skip_exact(reader, size + pad)) break;
+            if (!skip_exact(reader, size + pad)) return 1;
             continue;
         }
         std::string target = dest + "/" + rel;
 
         if (typeflag == '5') {
             mkdir_p(target, (mode & 0777u) | 0700u);
-            chmod(target.c_str(), (mode & 0777u) | 0700u);
+            if (chmod(target.c_str(), (mode & 01777u) | 0700u) != 0) {
+                perror(target.c_str());
+                return 1;
+            }
             write_xattr(target, uid, gid, S_IFDIR | (mode & 07777u), false);
-            if (!skip_exact(reader, size + pad)) break;
+            if (!skip_exact(reader, size + pad)) return 1;
         } else if (typeflag == '0' || typeflag == '\0') {
             ensure_parent_dir(target);
             unlink(target.c_str());
@@ -417,7 +444,7 @@ int main(int argc, char** argv) {
             int out_fd = open(target.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, host_mode);
             if (out_fd < 0) {
                 fprintf(stderr, "[droidve-extract] open(%s) failed: %s\n", target.c_str(), strerror(errno));
-                if (!skip_exact(reader, size + pad)) break;
+                return 1;
             } else {
                 uint64_t left = size;
                 bool ok = true;
@@ -433,40 +460,45 @@ int main(int argc, char** argv) {
                     if (!ok) break;
                     left -= take;
                 }
-                close(out_fd);
-                chmod(target.c_str(), host_mode);
+                if (close(out_fd) != 0 || chmod(target.c_str(), host_mode) != 0) ok = false;
                 write_xattr(target, uid, gid, S_IFREG | (mode & 07777u), false);
                 if (!ok) {
                     fprintf(stderr, "[droidve-extract] write failed on %s\n", target.c_str());
                     if (fp != stdin) fclose(fp);
                     return 1;
                 }
-                if (pad > 0 && !skip_exact(reader, pad)) break;
+                if (pad > 0 && !skip_exact(reader, pad)) return 1;
             }
         } else if (typeflag == '2') {
             ensure_parent_dir(target);
             unlink(target.c_str());
-            if (symlink(linkname.c_str(), target.c_str()) == 0) {
-                write_xattr(target, uid, gid, S_IFLNK | 0777u, true);
+            if (symlink(linkname.c_str(), target.c_str()) != 0) {
+                perror(target.c_str());
+                return 1;
             }
-            if (!skip_exact(reader, size + pad)) break;
+            write_xattr(target, uid, gid, S_IFLNK | 0777u, true);
+            if (!skip_exact(reader, size + pad)) return 1;
         } else if (typeflag == '1') {
             std::string lrel;
-            if (sanitize_rel_path(linkname, lrel) && !lrel.empty()) {
+            if (!sanitize_rel_path(linkname, lrel) || lrel.empty() || !safe_parents(dest, lrel, false)) {
+                fprintf(stderr, "[droidve-extract] rejecting unsafe hardlink: %s\n", linkname.c_str());
+                return 1;
+            } else {
                 ensure_parent_dir(target);
                 unlink(target.c_str());
                 std::string ltarget = dest + "/" + lrel;
                 if (link(ltarget.c_str(), target.c_str()) != 0) {
-                    // Best-effort hardlink extraction.
+                    perror(target.c_str());
+                    return 1;
                 }
             }
-            if (!skip_exact(reader, size + pad)) break;
+            if (!skip_exact(reader, size + pad)) return 1;
         } else if (typeflag == '6') {
             ensure_parent_dir(target);
             unlink(target.c_str());
             mkfifo(target.c_str(), (mode & 0777u) | 0600u);
             write_xattr(target, uid, gid, S_IFIFO | (mode & 07777u), false);
-            if (!skip_exact(reader, size + pad)) break;
+            if (!skip_exact(reader, size + pad)) return 1;
         } else if (typeflag == '3' || typeflag == '4') {
             // Android untrusted_app cannot mknod char/block devices; store stub with user.plx.stat.
             ensure_parent_dir(target);
@@ -475,9 +507,9 @@ int main(int argc, char** argv) {
             if (sfd >= 0) close(sfd);
             uint32_t ftype = (typeflag == '3') ? S_IFCHR : S_IFBLK;
             write_xattr(target, uid, gid, ftype | (mode & 07777u), false);
-            if (!skip_exact(reader, size + pad)) break;
+            if (!skip_exact(reader, size + pad)) return 1;
         } else {
-            if (!skip_exact(reader, size + pad)) break;
+            if (!skip_exact(reader, size + pad)) return 1;
         }
 
         ++entries;
@@ -489,7 +521,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    reader.drain_sha();
+    if (!reader.finish()) return 1;
     if (fp != stdin) fclose(fp);
 
     std::string actual_sha = reader.sha256_hex();

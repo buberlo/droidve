@@ -79,6 +79,9 @@ type Hub struct {
 
 	consoleMu sync.RWMutex
 	consoles  map[string]chan consoleFrame
+
+	onHeartbeat  func(nodeID string, hb protocol.HostMetrics)
+	onDisconnect func(nodeID string)
 }
 
 func NewHub(st *store.Store) *Hub {
@@ -87,6 +90,12 @@ func NewHub(st *store.Store) *Hub {
 		agents:   make(map[string]*AgentConn),
 		consoles: make(map[string]chan consoleFrame),
 	}
+}
+
+// SetCallbacks installs optional hooks for agent heartbeats and disconnects.
+func (h *Hub) SetCallbacks(onHeartbeat func(string, protocol.HostMetrics), onDisconnect func(string)) {
+	h.onHeartbeat = onHeartbeat
+	h.onDisconnect = onDisconnect
 }
 
 // Register attaches a new agent WebSocket connection and runs its read loop until disconnect.
@@ -108,12 +117,17 @@ func (h *Hub) ServeAgent(nodeID string, ws *websocket.Conn) {
 
 	defer func() {
 		ac.Close()
+		disconnected := false
 		h.mu.Lock()
 		if cur, ok := h.agents[nodeID]; ok && cur == ac {
 			delete(h.agents, nodeID)
 			h.store.SetNodeOnline(nodeID, false)
+			disconnected = true
 		}
 		h.mu.Unlock()
+		if disconnected && h.onDisconnect != nil {
+			h.onDisconnect(nodeID)
+		}
 		log.Printf("[hub] agent disconnected: %s", nodeID)
 	}()
 
@@ -182,6 +196,9 @@ func (h *Hub) handleAgentEvent(nodeID string, msg protocol.RPCMessage) {
 			return
 		}
 		h.store.UpdateNodeHeartbeat(nodeID, hb)
+		if h.onHeartbeat != nil {
+			h.onHeartbeat(nodeID, hb)
+		}
 
 	case "console_output":
 		var ev protocol.ConsoleOutputEvent

@@ -7,7 +7,8 @@
 
 namespace plx {
 
-constexpr size_t kMaxPath = 4096;
+// Keep SIGSYS handler call chains well under Go's 32 KiB per-thread gsignal stack.
+constexpr size_t kMaxPath = 1024;
 constexpr size_t kMaxRanges = 32;
 constexpr size_t kAltStackSize = 256 * 1024;
 constexpr size_t kMaxShmSlots = 256;

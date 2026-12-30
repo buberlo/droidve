@@ -49,7 +49,9 @@ type InstanceSpec struct {
 	Appliance       string            `json:"appliance,omitempty"`
 	Adapter         string            `json:"adapter"` // e.g. "linux-pocketlinux" or "host-exec"
 	Arch            string            `json:"arch,omitempty"`
-	RootfsSource    string            `json:"rootfs_source,omitempty"` // local dir or tar.gz archive path
+	Fakeroot        *bool             `json:"fakeroot,omitempty"`
+	RootfsSource    string            `json:"rootfs_source,omitempty"` // controller://, http(s)://, local dir, or tar.gz/tar.zst path
+	RootfsSHA256    string            `json:"rootfs_sha256,omitempty"`
 	Command         []string          `json:"command"`
 	Env             map[string]string `json:"env,omitempty"`
 	WorkDir         string            `json:"workdir,omitempty"`
@@ -67,6 +69,7 @@ type InstanceInfo struct {
 	Name            string            `json:"name"`
 	Appliance       string            `json:"appliance,omitempty"`
 	Adapter         string            `json:"adapter"`
+	Fakeroot        *bool             `json:"fakeroot,omitempty"`
 	Status          InstanceState     `json:"status"`
 	PID             int               `json:"pid,omitempty"`
 	ExitCode        int               `json:"exit_code,omitempty"`
@@ -75,10 +78,20 @@ type InstanceInfo struct {
 	Command         []string          `json:"command,omitempty"`
 	Env             map[string]string `json:"env,omitempty"`
 	Ports           []PortMapping     `json:"ports,omitempty"`
+	ServiceURLs     map[string]string `json:"service_urls,omitempty"`
 	RAMMiB          int               `json:"ram_mb"`
 	MemoryTargetMiB int               `json:"memory_target_mib,omitempty"`
 	StartedAt       *time.Time        `json:"started_at,omitempty"`
 	CreatedAt       time.Time         `json:"created_at"`
+}
+
+// ImageInfo describes an appliance rootfs archive served by the controller.
+type ImageInfo struct {
+	Filename  string    `json:"filename"`
+	SizeBytes int64     `json:"size_bytes"`
+	SHA256    string    `json:"sha256"`
+	ModTime   time.Time `json:"mod_time"`
+	URL       string    `json:"url"`
 }
 
 // SnapshotInfo describes a saved instance snapshot.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-work=/workspace/droidve-work
+work="${DROIDVE_WORK_DIR:-$root/.droidve-work}"
 export TMPDIR=$work/tmp/plx-test
 mkdir -p "$TMPDIR"
 if [[ ! -w $work && ! -w $work/build ]]; then work=$repo/.runtime-work; fi

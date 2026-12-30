@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"bufio"
+	"net"
 	"os"
 	"os/exec"
 	"runtime"
@@ -31,7 +32,7 @@ func CollectHostMetrics(dataDir string) protocol.HostMetrics {
 		Arch:           runtime.GOARCH,
 		AndroidVersion: androidVer,
 		PageSize:       os.Getpagesize(),
-		LANIP:          crypto.PreferredLANIP(),
+		LANIP:          detectLANIP(),
 		RAMTotalMB:     ramTotal,
 		RAMUsedMB:      ramUsed,
 		DiskTotalMB:    diskTotal,
@@ -167,15 +168,45 @@ func readTempC() float64 {
 	return 0
 }
 
+// detectLANIP returns the host's non-loopback IPv4 address while guarding against
+// Android 11+ SELinux netlink EACCES/EPERM errors from net.Interfaces().
+func detectLANIP() string {
+	if ip := crypto.PreferredLANIP(); ip != "" && ip != "127.0.0.1" {
+		return ip
+	}
+	for _, target := range []string{"192.168.1.1:80", "10.0.0.1:80", "8.8.8.8:80"} {
+		conn, err := net.DialTimeout("udp4", target, 200*time.Millisecond)
+		if err != nil {
+			continue
+		}
+		addr, ok := conn.LocalAddr().(*net.UDPAddr)
+		_ = conn.Close()
+		if ok && addr != nil && addr.IP != nil {
+			if v4 := addr.IP.To4(); v4 != nil && !v4.IsLoopback() && !v4.IsUnspecified() {
+				return v4.String()
+			}
+		}
+	}
+	return "127.0.0.1"
+}
+
 func readAndroidVersion() string {
-	if _, err := os.Stat("/system/build.prop"); err == nil {
-		if raw, err := os.ReadFile("/system/build.prop"); err == nil {
-			for _, line := range strings.Split(string(raw), "\n") {
-				if strings.HasPrefix(line, "ro.build.version.release=") {
-					return strings.TrimSpace(strings.TrimPrefix(line, "ro.build.version.release="))
+	if raw, err := os.ReadFile("/system/build.prop"); err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(line, "ro.build.version.release=") {
+				if v := strings.TrimSpace(strings.TrimPrefix(line, "ro.build.version.release=")); v != "" {
+					return v
 				}
 			}
 		}
+	}
+	if runtime.GOOS == "android" {
+		if out, err := exec.Command("getprop", "ro.build.version.release").Output(); err == nil {
+			if v := strings.TrimSpace(string(out)); v != "" {
+				return v
+			}
+		}
+	} else if _, err := os.Stat("/system/build.prop"); err == nil {
 		if out, err := exec.Command("getprop", "ro.build.version.release").Output(); err == nil {
 			if v := strings.TrimSpace(string(out)); v != "" {
 				return v

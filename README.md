@@ -1,40 +1,56 @@
-# DroidVE
+# DroidVE (v0.1.1-mvp)
 
 **DroidVE** is a rootless, Proxmox-like cluster and appliance manager for running headless Linux guests on Android phones and tablets — designed around **"install, join, manage from PC"** with no root access, unlocked bootloader, or developer options required.
 
 See the full design document in [docs/konzept.md](docs/konzept.md).
+
+> **Early MVP Status:** DroidVE `v0.1.1-mvp` is an early, work-in-progress MVP. The control plane, Web UI, headless seccomp-BPF runtime, and real Debian 13 appliances (Gitea 1.23.6 and llama.cpp b13810 + SmolLM2-135M) have been verified end-to-end on Linux `x86_64` and ARM64 binaries have been smoke-tested under `qemu-aarch64`, **but it has not yet been tested on real Android devices**. Feedback and device test reports are very welcome!
+
+![DroidVE Web UI](docs/webui-screenshot.png)
 
 ---
 
 ## Architecture
 
 ```text
-+--------------------------------------------------+
-| PC / Mac / Linux (or Android Local Controller)   |
-|  droidve controller (:8443 HTTPS + Web UI)       |
-|  • Embedded Proxmox-style Web UI & REST API      |
-|  • Cluster CA TLS, pairing codes & QR join URIs  |
-|  • UDP LAN discovery responder (:48443)          |
-|  • WebSocket agent hub, PTY console & HTTP proxy |
-+------------------------^-------------------------+
-                         | Outbound WSS (NAT/Wi-Fi friendly)
-+------------------------+-------------------------+
-| Android Phone / Tablet (de.droidve.app)          |
-|  • Minimal dark-slate UI + Foreground Service    |
-|  • libdroidve_core.so (Go agent + local status)  |
-|    - Local status API: http://127.0.0.1:48444    |
-|  • libdroidve_runtime.so (headless Linux guests) |
-|  • libdroidve_extract.so (zstd/tar rootfs setup) |
-|  • Isolated per-instance rootfs & LAN port proxy |
-+--------------------------------------------------+
++----------------------------------------------------------+
+| Mac / Linux / PC (or Android Local Controller)           |
+|  droidve controller (:8443 HTTPS + Web UI)               |
+|  • Embedded Proxmox-style Web UI & REST API              |
+|  • Cluster CA TLS, pairing codes & QR join URIs          |
+|  • Appliance Image Server (/api/v1/images/* + SHA-256)   |
+|  • Dedicated Per-Guest Root-Path Proxy Ports (20000+)    |
+|  • UDP LAN discovery responder (:48443)                  |
+|  • WebSocket agent hub & interactive PTY console         |
++----------------------------^-----------------------------+
+                             | Outbound WSS + HTTPS image fetch
++----------------------------+-----------------------------+
+| Android Phone / Tablet (de.droidve.app)                  |
+|  • Minimal dark-slate UI + Foreground Service            |
+|  • libdroidve_core.so (GOOS=android arm64 Bionic PIE)    |
+|    - Auto-downloads & caches verified appliance tarballs |
+|    - Local status API: http://127.0.0.1:48444            |
+|  • libdroidve_runtime.so (headless Linux guests)         |
+|  • libdroidve_extract.so (gzip/zstd rootfs extractor)    |
+|  • Isolated per-instance rootfs & LAN port forwarding    |
++----------------------------------------------------------+
 ```
+
+### Key Features in v0.1.1-mvp
+- **Automatic Controller → Node Image Delivery**: Point the controller at `--appliance-dir <dir>` (default: `<data-dir>/appliances`, fallback: `./appliances` or `DROIDVE_APPLIANCE_DIR`). When you click **Deploy** in the Web UI, the target agent automatically resolves `{arch}` (`arm64` / `amd64`), downloads `controller:///api/v1/images/<file>` over authenticated HTTPS (`X-DroidVE-Node-ID` + `X-DroidVE-Node-Token`), verifies `X-DroidVE-SHA256`, caches the tarball under `<agent-data-dir>/cache/images/`, and extracts it into the guest's `rootfs/`.
+- **Dedicated Per-Guest Root-Path Proxy Ports**: Each running guest with exposed ports automatically gets a dedicated HTTP listener port on the controller (configurable via `--proxy-port-start 20000` / `--proxy-port-end 20999`), forwarding `/` directly over the agent WebSocket tunnel to the guest's `127.0.0.1:<guest_port>`. The Web UI's **Open Service ↗** button opens `http://<controller-host>:<port>/` so web apps like **Gitea** and **llama.cpp** work cleanly without path-prefix breakage (the legacy `/proxy/{node}/{id}/{port}/` endpoint also remains available).
+- **Native Android Bionic PIE Core**: `libdroidve_core.so` is cross-compiled with `GOOS=android GOARCH=arm64 CGO_ENABLED=1 -buildmode=pie` against NDK r29 (API 29), linking only standard Android NDK/Bionic libraries (`libc.so`, `libdl.so`, `liblog.so`). Go networking guards `net.Interfaces()` against Android 11+ SELinux netlink `EACCES`/`EPERM` with UDP-dial LAN IP detection and `255.255.255.255` broadcast fallback, and all temp/cache paths stay inside app-private storage (`TMPDIR`, `HOME`, `XDG_CACHE_HOME`).
+- **Built-in Appliances (`droidve/v1`)**:
+  - `gitea` — Self-hosted Git server (`/opt/gitea/start-gitea.sh`, `fakeroot: false`, port `13001` -> LAN `3000`).
+  - `llama-cpp` — OpenAI-compatible local GGUF LLM server (`/opt/llama.cpp/start-llama.sh`, port `18001` -> LAN `8080`, **CPU inference only**).
+  - `debian-shell` — Minimal headless Debian 13 userspace Linux guest with interactive PTY shell (`/bin/bash -l`).
 
 ### Repository Layout
 
 | Path | Description |
 | :--- | :--- |
-| `core/` | Go single binary (`droidve controller` / `droidve agent`), embedded Web UI, cluster store, TLS/QR helpers, UDP discovery, and runtime adapter. |
-| `runtime/` | Headless multi-instance userspace Linux runtime (`droidve-runtime`) and rootfs extractor (`droidve-extract`), adapted for isolated concurrent guests. |
+| `core/` | Go single binary (`droidve controller` / `droidve agent`), embedded Web UI, image server, per-guest port tunnel manager, cluster store, TLS/QR helpers, UDP discovery, and runtime adapter. |
+| `runtime/` | Headless multi-instance userspace Linux runtime (`droidve-runtime`) and gzip/zstd rootfs extractor (`droidve-extract`). |
 | `android/` | Pure Java 17 rootless Android Node App (`de.droidve.app`, `minSdk 26`, `targetSdk 35`) built without Gradle. |
 | `appliances/` | `droidve/v1` appliance manifests (`debian-shell`, `gitea`, `llama-cpp`). |
 | `scripts/` | Build scripts for core binaries, runtime, appliances, and the Gradle-free APK pipeline. |
@@ -42,66 +58,84 @@ See the full design document in [docs/konzept.md](docs/konzept.md).
 
 ---
 
-## Status: Verified vs. Device-Pending
+## Quickstart: Mac + Android Phone (End-to-End)
 
-### Verified in Build & Host Tests
-- **Go Control Plane & Agent (`core/`)**: Cross-compiled for `linux/amd64`, `linux/arm64`, `darwin/arm64`, and Android ARM64 (`libdroidve_core.so`); controller/agent pairing, WebSocket RPC, proxy, discovery, and runtime adapter tests verified.
-- **Headless Multi-Instance Runtime (`runtime/`)**: Built for Linux host and Android `arm64-v8a` (NDK r29, API 29); multi-instance isolation (separate rootfs, abstract UNIX socket prefixing `droidve:<id>:`, SysV SHM isolation, process-group `SIGTERM`) implemented and host-tested.
-- **Android Node App (`android/`)**: Built via Gradle-free pipeline (`aapt2` + `javac --release 17` + `d8 --min-api 26` + `zipalign` + `apksigner`), packaging `classes.dex` plus all three ARM64 native binaries (`libdroidve_core.so`, `libdroidve_runtime.so`, `libdroidve_extract.so`). Signature verified with `apksigner verify` (v2 + v3 schemes) and audited via `dexdump` with zero unguarded APIs above API 26.
-
-### Pending Physical Android Device Testing
-- End-to-end sideload install (`DroidVE.apk`) and execution of `libdroidve_core.so` / `libdroidve_runtime.so` on physical Android 10–15 ARM64 hardware (including OEM-specific battery management, Wi-Fi multicast/broadcast reception, and SELinux behavior).
-- Running full Debian 13 appliances (`gitea`, `llama-cpp`, `debian-shell`) under `libdroidve_runtime.so` on real Android devices, including 16 KB page-size devices.
-- Optional camera/QR scanner handoff and boot auto-start (`RECEIVE_BOOT_COMPLETED`) verification across Android vendors.
-
----
-
-## Quickstart
-
-### 1. Start the Controller (Linux or macOS)
-
-Run the controller binary on your PC, Mac, or home server:
+### Step 1: Prepare Appliance Tarballs on the Controller Host
+Download the pre-built ARM64 appliance tarballs from the [GitHub Releases](https://github.com/buberlo/droidve/releases) page, **or** build them directly from official upstreams (Debian 13, Gitea, llama.cpp, Hugging Face) on Linux:
 
 ```bash
-./droidve controller --listen :8443 --data-dir ./controller-data --appliance-dir ./appliances
+# Build ARM64 appliances (gitea, llama-cpp, debian-shell)
+./scripts/build_appliances.sh --arch arm64 --target all
 ```
 
-- On first start, the controller prints a generated `admin` password (or pass `--admin-password <secret>` / `DROIDVE_ADMIN_PASSWORD`).
-- Open `https://<your-pc-ip>:8443` in a browser (accept the self-signed Cluster CA certificate).
-- Click **Add Node / Pair** in the Web UI to generate a **6-digit pairing code**, **QR code**, and `droidve://join?...` URI.
+Place the resulting `gitea-debian13-arm64.tar.gz`, `llama-cpp-debian13-arm64.tar.gz`, and `debian13-minimal-arm64.tar.gz` files in your controller's `--appliance-dir` (default: `<data-dir>/appliances` or `./appliances`).
 
-### 2. Join an Android Tablet or Phone
+### Step 2: Start the Controller on Your Mac (Apple Silicon)
 
-1. Sideload `DroidVE.apk` onto your ARM64 Android device (Android 8.0+ / API 26+; Android 10+ recommended for `droidve-runtime`).
+```bash
+./droidve-darwin-arm64 controller \
+  --listen :8443 \
+  --data-dir ./controller-data \
+  --appliance-dir ./appliances \
+  --proxy-port-start 20000 \
+  --proxy-port-end 20999
+```
+
+- On first launch, the controller prints the generated `admin` password (or pass `--admin-password <secret>` / `DROIDVE_ADMIN_PASSWORD`).
+- Open `https://<your-mac-lan-ip>:8443` in Safari/Chrome and accept the self-signed Cluster CA certificate.
+- Click **+ Add Node (QR)** to display the **6-digit pairing code**, **QR code**, and `droidve://join?...` URI.
+
+### Step 3: Sideload & Join Your Android Phone / Tablet
+
+1. Sideload `DroidVE.apk` onto your ARM64 Android device (Android 8.0+ / API 26+; Android 10+ recommended).
 2. Open **DroidVE** and complete the one-time setup checklist:
    - Tap **Allow Notifications** (Android 13+).
    - Tap **Disable Battery Optimization** (keeps the foreground node service alive 24/7).
-   - For 24/7 operation, keep the device plugged in and enable **Bypass Charging** or **Battery Protect (80% cap)** in device settings if supported.
+   - For 24/7 operation, keep the device plugged in and enable **Bypass Charging** or **Battery Protect (80% cap)** if supported.
 3. Select **Worker Node (Recommended)**:
-   - Tap a controller auto-discovered on LAN (UDP `:48443`), or tap **Paste Join URI** / **Scan QR** / enter the Controller URL and 6-digit pairing code manually.
+   - Tap your Mac controller auto-discovered on LAN (UDP `:48443`), or paste the `droidve://join?...` URI / enter the Mac IP + 6-digit pairing code.
    - Tap **Join Cluster & Start Node**.
-4. Manage guests, logs, snapshots, and PTY consoles directly from your PC browser!
+
+### Step 4: Deploy an Appliance & Open the Service
+
+1. In the Mac browser Web UI, select **Datacenter** and click **Deploy** on **Gitea Git Server**, **llama.cpp Inference Server** (CPU inference), or **Debian 13 Shell**.
+2. Choose your Android phone as the **Target Node** and click **Create Guest**:
+   - The phone automatically downloads the verified `.tar.gz` image from your Mac controller (`/api/v1/images/...`), caches it locally, extracts the rootfs, and starts the guest (passing `--fakeroot 0` automatically for Gitea).
+3. Once running, click **Open Service ↗** on the guest's Summary tab to open Gitea or llama.cpp directly at its dedicated root-path controller port (e.g. `http://<your-mac-lan-ip>:20000/`).
 
 ### Optional: Controller + Worker on One Android Device
 
-At first launch, select **Controller + Worker on this device** to run both the control plane and local worker agent directly on the Android tablet/phone. The Status screen shows the LAN Web UI URL (`https://<device-ip>:8443`) and generated `admin` password so you can manage the device from any browser on your LAN.
+At first launch on Android, select **Controller + Worker on this device** to run both the control plane and local worker agent directly on the phone/tablet. The Status screen shows the LAN Web UI URL (`https://<device-ip>:8443`) and generated `admin` password.
+
+---
+
+## Status: Verified vs. Device-Pending
+
+### Verified in Build & Host Tests
+- **Go Control Plane & Agent (`core/`)**: Cross-compiled for `linux/amd64`, `linux/arm64`, `darwin/arm64`, and native Android ARM64 PIE (`GOOS=android GOARCH=arm64 CGO_ENABLED=1 -buildmode=pie` -> `libdroidve_core.so`, verified Bionic-only dependencies via `file` and `readelf -d`). Unit and end-to-end integration tests cover pairing, `/api/v1/images` authenticated streaming & agent auto-fetch with SHA-256 verification, dedicated per-guest root-path proxy ports, `--fakeroot 0` propagation, PTY console, snapshots, and UDP discovery.
+- **Headless Multi-Instance Runtime (`runtime/`)**: Adapted from [PocketLinux](https://github.com/GHDD02/PocketLinux) / [PocketNT](https://github.com/everettjf/PocketNT). Built for Linux host and Android `arm64-v8a` (NDK r29, API 29); multi-instance isolation, real Debian 13 Gitea 1.23.6 (`/api/healthz` + Web UI) & llama.cpp b13810 (`/v1/chat/completions`) live E2E via dedicated proxy ports, and `qemu-aarch64` smoke tests of the ARM64 runtime and appliance binaries all pass.
+- **Android Node App (`android/`)**: Built via Gradle-free pipeline (`aapt2` + `javac --release 17` + `d8 --min-api 26` + `zipalign` + `apksigner`), packaging `classes.dex` plus all three ARM64 native binaries (`libdroidve_core.so`, `libdroidve_runtime.so`, `libdroidve_extract.so`), verified with `apksigner verify`.
+
+### Pending Physical Android Device Testing
+- End-to-end sideload install (`DroidVE.apk`) and execution of full Debian 13 appliances (`gitea`, `llama-cpp` CPU inference, `debian-shell`) on physical Android 10–15 ARM64 hardware across OEMs (battery management, Wi-Fi multicast/broadcast reception, 16 KB page-size devices, and SELinux behavior).
+- Optional camera/QR scanner handoff and boot auto-start (`RECEIVE_BOOT_COMPLETED`) verification across Android vendors.
 
 ---
 
 ## Building from Source
 
-All build intermediates, temporary files, and the debug keystore are kept outside the git repository under `/workspace/droidve-work/` (configurable via `DROIDVE_WORK_DIR`).
+All build intermediates, temporary files, and the debug keystore are kept under `DROIDVE_WORK_DIR` (defaults to `./.droidve-work` inside the workspace, overrideable via `DROIDVE_WORK_DIR=/path/to/work`).
 
 ### Prerequisites
-- **Go 1.22+** (for `core/`)
+- **Go 1.24+** (for `core/`)
 - **CMake, Ninja, C++20 compiler, zlib-dev** (for host `runtime/`)
-- **Android SDK** (platform `android-35`, build-tools `35.0.0`, **NDK 29.0.14206865**; defaults to `/opt/blur-android-work/sdk`)
+- **Android SDK** (`ANDROID_HOME` / `ANDROID_SDK_ROOT` with platform `android-35`, build-tools `35.0.0`, and **NDK 29.0.14206865**)
 - **JDK 17+** (`javac`, `keytool`) and `zip` / `unzip`
 
 ### Build Commands
 
 ```bash
-# 1. Build Go controller/agent binaries (linux/amd64, linux/arm64, darwin/arm64, android-arm64)
+# 1. Build Go controller/agent binaries (linux/amd64, linux/arm64, darwin/arm64, android/arm64 PIE)
 ./scripts/build_core.sh
 
 # 2. Build headless Linux runtime + extractor (host and Android ARM64)
@@ -109,26 +143,24 @@ All build intermediates, temporary files, and the debug keystore are kept outsid
 
 # 3. Build & sign DroidVE.apk without Gradle
 ./scripts/build_apk.sh
-# Outputs:
-#   /workspace/droidve-work/out/DroidVE.apk
-#   /workspace/droidve-release/DroidVE.apk
 
-# 4. (Optional) Build local appliance rootfs archives (debian-shell, gitea, llama-cpp)
+# 4. Build local appliance rootfs archives (debian-shell, gitea, llama-cpp)
 ./scripts/build_appliances.sh --arch arm64 --target all
 ```
 
-### Verify the APK
+### Verify Artifacts
 
 ```bash
-apksigner verify --verbose /workspace/droidve-release/DroidVE.apk
-unzip -l /workspace/droidve-release/DroidVE.apk
+file .droidve-work/out/android-arm64/libdroidve_core.so
+readelf -d .droidve-work/out/android-arm64/libdroidve_core.so | grep NEEDED
+apksigner verify --verbose .droidve-work/out/DroidVE.apk
 ```
 
 ---
 
 ## Security & Isolation Note
 
-- **Cluster transport**: Controller HTTPS uses a generated per-cluster CA with SHA-256 fingerprint pinning (carried automatically in LAN discovery packets and `droidve://join?...` URIs). Worker agents connect strictly outbound over WebSocket (`wss://`).
+- **Cluster transport**: Controller HTTPS uses a generated per-cluster CA with SHA-256 fingerprint pinning (carried automatically in LAN discovery packets and `droidve://join?...` URIs). Worker agents connect strictly outbound over WebSocket (`wss://`) and authenticate image downloads using `X-DroidVE-Node-ID` + `X-DroidVE-Node-Token`.
 - **Guest isolation**: `droidve-runtime` is a rootless userspace compatibility layer for **trusted guests**. Because all guests run under the Android app's UID, it provides instance namespace hygiene (separate rootfs, abstract socket prefixing, SHM separation) rather than a kernel-enforced multi-tenant security boundary.
 
 ---

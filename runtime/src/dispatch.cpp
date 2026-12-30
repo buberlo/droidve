@@ -559,18 +559,26 @@ long dispatch_syscall(ucontext_t* uc) {
             if (static_cast<int>(a0) == SIGSYS) return 0;  // Never let guest overwrite our handler!
             return raw_syscall4(__NR_rt_sigaction, a0, a1, a2, a3);
         case __NR_rt_sigprocmask: {
-            if (a1 && a3 >= 8) {
-                uint64_t copy = *reinterpret_cast<const uint64_t*>(a1);
-                copy &= ~kSigBitSys;  // Never let guest block SIGSYS!
-                long rc = raw_syscall4(nr, a0, reinterpret_cast<long>(&copy), a2, a3);
-                // rt_sigreturn restores uc_sigmask, undoing the guest change
-                // unless the new mask is also saved in the interrupted frame.
-                if (rc == 0) {
-                    raw_syscall4(nr, SIG_SETMASK, 0, reinterpret_cast<long>(&uc->uc_sigmask), a3);
-                }
-                return rc;
+            if (a3 != 8) return -EINVAL;
+            uint64_t cur = 0;
+            memcpy(&cur, &uc->uc_sigmask, sizeof(cur));
+            if (a2) {
+                memcpy(reinterpret_cast<void*>(a2), &cur, sizeof(cur));
             }
-            return raw_syscall4(__NR_rt_sigprocmask, a0, a1, a2, a3);
+            if (a1) {
+                uint64_t set = 0;
+                memcpy(&set, reinterpret_cast<const void*>(a1), sizeof(set));
+                switch (static_cast<int>(a0)) {
+                    case SIG_BLOCK:   cur |= set; break;
+                    case SIG_UNBLOCK: cur &= ~set; break;
+                    case SIG_SETMASK: cur = set; break;
+                    default:          return -EINVAL;
+                }
+                constexpr uint64_t kUnblockable = kSigBitSys | (1ull << (SIGKILL - 1)) | (1ull << (SIGSTOP - 1));
+                cur &= ~kUnblockable;  // Never let guest block SIGSYS/SIGKILL/SIGSTOP!
+                memcpy(&uc->uc_sigmask, &cur, sizeof(cur));
+            }
+            return 0;
         }
         case __NR_rt_sigsuspend: {
             if (a0 && a1 >= 8) {

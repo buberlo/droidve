@@ -85,7 +85,8 @@ func (r *Responder) LocalPort() int {
 	return r.Port
 }
 
-// Discover broadcasts DROIDVE_DISCOVER on LAN (or sends to targetAddr if provided) and collects controller announcements.
+// Discover broadcasts DROIDVE_DISCOVER on LAN (or sends to targetIP if provided) and collects controller announcements.
+// Guards net.Interfaces() against Android 11+ netlink EACCES/EPERM errors and always falls back to 255.255.255.255.
 func Discover(ctx context.Context, port int, timeout time.Duration, targetIP string) ([]protocol.DiscoveryAnnouncement, error) {
 	if port <= 0 {
 		port = DefaultPort
@@ -93,11 +94,15 @@ func Discover(ctx context.Context, port int, timeout time.Duration, targetIP str
 	if timeout <= 0 {
 		timeout = 2 * time.Second
 	}
-	ip := net.IPv4bcast
+
+	var targets []net.IP
 	if targetIP != "" {
 		if parsed := net.ParseIP(targetIP); parsed != nil {
-			ip = parsed
+			targets = append(targets, parsed)
 		}
+	}
+	if len(targets) == 0 {
+		targets = lanBroadcastIPs()
 	}
 
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
@@ -106,9 +111,18 @@ func Discover(ctx context.Context, port int, timeout time.Duration, targetIP str
 	}
 	defer conn.Close()
 
-	dst := &net.UDPAddr{IP: ip, Port: port}
-	if _, err := conn.WriteToUDP([]byte(DiscoverMagic), dst); err != nil {
-		return nil, err
+	sentAny := false
+	var lastSendErr error
+	for _, ip := range targets {
+		dst := &net.UDPAddr{IP: ip, Port: port}
+		if _, err := conn.WriteToUDP([]byte(DiscoverMagic), dst); err != nil {
+			lastSendErr = err
+			continue
+		}
+		sentAny = true
+	}
+	if !sentAny && lastSendErr != nil {
+		return nil, lastSendErr
 	}
 
 	deadline := time.Now().Add(timeout)
@@ -136,4 +150,53 @@ func Discover(ctx context.Context, port int, timeout time.Duration, targetIP str
 		}
 	}
 	return results, nil
+}
+
+// lanBroadcastIPs collects directed IPv4 subnet broadcast addresses when net.Interfaces()
+// is permitted, and always includes 255.255.255.255 as a safe fallback for Android 11+.
+func lanBroadcastIPs() []net.IP {
+	seen := make(map[string]bool)
+	var out []net.IP
+	add := func(ip net.IP) {
+		v4 := ip.To4()
+		if v4 == nil {
+			return
+		}
+		k := v4.String()
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, v4)
+		}
+	}
+
+	if ifaces, err := net.Interfaces(); err == nil {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || iface.Flags&net.FlagBroadcast == 0 {
+				continue
+			}
+			addrs, err := iface.Addrs()
+			if err != nil {
+				continue
+			}
+			for _, a := range addrs {
+				ipNet, ok := a.(*net.IPNet)
+				if !ok || ipNet == nil {
+					continue
+				}
+				v4 := ipNet.IP.To4()
+				if v4 == nil || len(ipNet.Mask) != net.IPv4len || v4.IsLoopback() {
+					continue
+				}
+				bcast := make(net.IP, net.IPv4len)
+				for i := 0; i < net.IPv4len; i++ {
+					bcast[i] = v4[i] | ^ipNet.Mask[i]
+				}
+				add(bcast)
+			}
+		}
+	}
+
+	// Always include limited broadcast 255.255.255.255 (works even when net.Interfaces fails with EACCES/EPERM).
+	add(net.IPv4bcast)
+	return out
 }

@@ -427,6 +427,18 @@
     });
   }
 
+  function resolveServiceURL(node, guest, p) {
+    const fallback = `/proxy/${encodeURIComponent(node.id)}/${encodeURIComponent(guest.id)}/${p.guest}/`;
+    const urls = guest.service_urls || {};
+    const name = p.name || 'http';
+    const dedicated = urls[name] || urls[`${name}-${p.guest}`] || (Object.keys(urls).length === 1 ? Object.values(urls)[0] : '');
+    return {
+      url: dedicated || fallback,
+      dedicated: Boolean(dedicated),
+      fallback,
+    };
+  }
+
   // --- Node View ---
   function renderNodeView() {
     const node = findNode(state.selected.nodeId);
@@ -445,9 +457,9 @@
       : guests.map((g) => {
           const stCls = g.status === 'RUNNING' ? 'chip-ok' : (g.status === 'FAILED' ? 'chip-err' : '');
           const ports = (g.ports || []).map((p) => {
-            const url = `/proxy/${encodeURIComponent(node.id)}/${encodeURIComponent(g.id)}/${p.guest}/`;
+            const svc = resolveServiceURL(node, g, p);
             return g.status === 'RUNNING'
-              ? `<a href="${url}" target="_blank" rel="noopener" class="chip chip-ok" style="text-decoration:none">${esc(p.name || 'port')}:${p.guest} &#8599;</a>`
+              ? `<a href="${esc(svc.url)}" target="_blank" rel="noopener" class="chip chip-ok" style="text-decoration:none" title="${esc(svc.url)}">${esc(p.name || 'port')}:${p.guest} &#8599;</a>`
               : `<span class="chip">${esc(p.name || 'port')}:${p.guest}</span>`;
           }).join(' ') || '<span class="muted">-</span>';
           return `
@@ -660,12 +672,15 @@
   function renderGuestSummaryTab(node, g) {
     const portsHTML = (g.ports && g.ports.length > 0)
       ? g.ports.map((p) => {
-          const proxyURL = `/proxy/${encodeURIComponent(node.id)}/${encodeURIComponent(g.id)}/${p.guest}/`;
+          const svc = resolveServiceURL(node, g, p);
+          const urlHint = svc.dedicated
+            ? `<div class="muted mono" style="font-size:11px;margin-top:2px">${esc(svc.url)}</div>`
+            : '';
           return `
             <div class="kv-row">
-              <span class="kv-k">${esc(p.name || 'http')} (guest :${p.guest}${p.lan ? ` / LAN :${p.lan}` : ''})</span>
+              <span class="kv-k">${esc(p.name || 'http')} (guest :${p.guest}${p.lan ? ` / LAN :${p.lan}` : ''})${urlHint}</span>
               <span class="kv-v">
-                <a class="btn btn-primary btn-sm" href="${proxyURL}" target="_blank" rel="noopener">Open Service &#8599;</a>
+                <a class="btn btn-primary btn-sm" href="${esc(svc.url)}" target="_blank" rel="noopener">Open Service &#8599;</a>
               </span>
             </div>
           `;
@@ -1085,7 +1100,7 @@
       $('cg-name').value = `${a.metadata.name}-${Math.floor(10 + Math.random() * 89)}`;
       $('cg-adapter').value = a.runtime.adapter || 'linux-pocketlinux';
       $('cg-command').value = (a.start.command || []).join(' ');
-      $('cg-rootfs').value = a.image.local || '';
+      $('cg-rootfs').value = a.image.url || a.image.local || '';
       $('cg-mem').value = a.resources.memoryTargetMiB || 512;
       const p0 = (a.ports && a.ports[0]) || null;
       $('cg-guest-port').value = p0 ? p0.guest : '';

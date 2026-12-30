@@ -3,22 +3,32 @@
 # aapt2 -> javac (--release 17) -> d8 (--min-api 26) -> zipalign -> apksigner.
 #
 # All build intermediates, temp files, and the debug keystore stay under
-# /workspace/droidve-work/ (never /tmp, /var/tmp, or inside the git repo).
+# DROIDVE_WORK_DIR (defaults to <repo>/.droidve-work).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-WORK_ROOT="${DROIDVE_WORK_DIR:-/workspace/droidve-work}"
+WORK_ROOT="${DROIDVE_WORK_DIR:-${REPO_ROOT}/.droidve-work}"
 OUT_DIR="${DROIDVE_OUT_DIR:-${WORK_ROOT}/out}"
-RELEASE_DIR="${DROIDVE_RELEASE_DIR:-/workspace/droidve-release}"
+RELEASE_DIR="${DROIDVE_RELEASE_DIR:-${OUT_DIR}/release}"
 BUILD_DIR="${WORK_ROOT}/build/apk"
 BIN_DIR="${OUT_DIR}/android-arm64"
 
-export TMPDIR="${WORK_ROOT}/tmp"
+export TMPDIR="${TMPDIR:-${WORK_ROOT}/tmp}"
 mkdir -p "${TMPDIR}" "${OUT_DIR}" "${RELEASE_DIR}"
 
-SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/blur-android-work/sdk}}"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+if [[ -z "${SDK}" ]]; then
+  if [[ -d "${HOME}/Android/Sdk" ]]; then
+    SDK="${HOME}/Android/Sdk"
+  fi
+fi
+if [[ -z "${SDK}" || ! -d "${SDK}" ]]; then
+  echo "[build_apk] ERROR: Android SDK not found. Set ANDROID_HOME or ANDROID_SDK_ROOT." >&2
+  exit 1
+fi
+
 BT="${SDK}/build-tools/35.0.0"
 PLATFORM="${SDK}/platforms/android-35"
 NDK="${ANDROID_NDK_HOME:-${SDK}/ndk/29.0.14206865}"
@@ -146,7 +156,9 @@ echo "[build_apk] Signing APK..."
 echo "[build_apk] Verifying APK signature..."
 "${BT}/apksigner" verify --verbose "${FINAL_APK}"
 
-cp -f "${FINAL_APK}" "${RELEASE_APK}"
+if [[ "${FINAL_APK}" != "${RELEASE_APK}" ]]; then
+  cp -f "${FINAL_APK}" "${RELEASE_APK}"
+fi
 sha256sum "${FINAL_APK}" > "${FINAL_APK}.sha256"
 
 echo "[build_apk] Built and verified:"

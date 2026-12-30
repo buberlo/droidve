@@ -223,35 +223,71 @@ func randSerial() (*big.Int, error) {
 }
 
 // LocalIPs returns non-loopback local IPv4/IPv6 addresses for certificate SANs and LAN discovery.
+// On Android 11+ where netlink access (net.Interfaces) may fail with EACCES/EPERM, it falls back
+// to UDP route probing so LAN IP detection never fails.
 func LocalIPs() []net.IP {
 	var out []net.IP
-	ifaces, err := net.Interfaces()
-	if err != nil {
-		return out
-	}
-	for _, iface := range ifaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
-			continue
+	seen := make(map[string]bool)
+	addIP := func(ip net.IP) {
+		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+			return
 		}
-		addrs, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, a := range addrs {
-			var ip net.IP
-			switch v := a.(type) {
-			case *net.IPNet:
-				ip = v.IP
-			case *net.IPAddr:
-				ip = v.IP
-			}
-			if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
-				continue
-			}
+		key := ip.String()
+		if !seen[key] {
+			seen[key] = true
 			out = append(out, ip)
 		}
 	}
+
+	if ifaces, err := net.Interfaces(); err == nil {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			addrs, err := iface.Addrs()
+			if err != nil {
+				continue
+			}
+			for _, a := range addrs {
+				var ip net.IP
+				switch v := a.(type) {
+				case *net.IPNet:
+					ip = v.IP
+				case *net.IPAddr:
+					ip = v.IP
+				}
+				addIP(ip)
+			}
+		}
+	}
+
+	if len(out) == 0 {
+		if ip := udpDialLocalIP(); ip != nil {
+			addIP(ip)
+		}
+	}
 	return out
+}
+
+// udpDialLocalIP asks the OS routing table which local IPv4 address would be used
+// to reach LAN or internet targets without sending any network packets.
+// Works reliably on Android 11+ where net.Interfaces() is blocked by SELinux netlink rules.
+func udpDialLocalIP() net.IP {
+	targets := []string{"192.168.1.1:80", "10.0.0.1:80", "172.16.0.1:80", "8.8.8.8:80"}
+	for _, target := range targets {
+		conn, err := net.DialTimeout("udp4", target, 200*time.Millisecond)
+		if err != nil {
+			continue
+		}
+		localAddr, ok := conn.LocalAddr().(*net.UDPAddr)
+		_ = conn.Close()
+		if ok && localAddr != nil && localAddr.IP != nil {
+			if v4 := localAddr.IP.To4(); v4 != nil && !v4.IsLoopback() && !v4.IsUnspecified() {
+				return v4
+			}
+		}
+	}
+	return nil
 }
 
 // PreferredLANIP picks the best non-loopback IPv4 address for advertising the controller on LAN.
@@ -260,6 +296,9 @@ func PreferredLANIP() string {
 		if v4 := ip.To4(); v4 != nil {
 			return v4.String()
 		}
+	}
+	if ip := udpDialLocalIP(); ip != nil {
+		return ip.String()
 	}
 	return "127.0.0.1"
 }

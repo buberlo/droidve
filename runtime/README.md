@@ -3,7 +3,7 @@
 Build with `scripts/build_runtime.sh --all` from the repository root. The host
 build needs a C++20 compiler, CMake, Ninja and zlib development files. The
 Android build targets arm64-v8a API 29 with NDK r29. The script uses
-`/workspace/droidve-work/{build,out}` and reports a fallback to
+``${DROIDVE_WORK_DIR:-.droidve-work}/{build,out}`` and reports a fallback to
 `.runtime-work/{build,out}` if the work root is read-only.
 
 ```sh

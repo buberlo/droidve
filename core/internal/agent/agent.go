@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"time"
@@ -90,24 +91,35 @@ func New(cfg Config) (*Agent, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create agent data dir: %w", err)
 	}
+	tmpDir := filepath.Join(cfg.DataDir, "tmp")
+	if err := os.MkdirAll(tmpDir, 0o700); err != nil {
+		return nil, fmt.Errorf("create agent tmp dir: %w", err)
+	}
+	if os.Getenv("TMPDIR") == "" {
+		_ = os.Setenv("TMPDIR", tmpDir)
+	}
+	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "cache", "images"), 0o755); err != nil {
+		return nil, fmt.Errorf("create image cache dir: %w", err)
+	}
+
+	a := &Agent{
+		cfg:        cfg,
+		statePath:  filepath.Join(cfg.DataDir, "agent_state.json"),
+		consoles:   make(map[string]runtime.ConsoleHandle),
+		lanProxies: make(map[string][]net.Listener),
+	}
 
 	adapter, err := runtime.NewPocketLinuxAdapter(runtime.PocketLinuxConfig{
 		DataDir:      cfg.DataDir,
 		RuntimeBin:   cfg.RuntimeBin,
 		ExtractBin:   cfg.ExtractBin,
 		ApplianceDir: cfg.ApplianceDir,
+		ImageFetcher: a.fetchImage,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("init runtime adapter: %w", err)
 	}
-
-	a := &Agent{
-		cfg:        cfg,
-		adapter:    adapter,
-		statePath:  filepath.Join(cfg.DataDir, "agent_state.json"),
-		consoles:   make(map[string]runtime.ConsoleHandle),
-		lanProxies: make(map[string][]net.Listener),
-	}
+	a.adapter = adapter
 	a.loadState()
 
 	if cfg.ControllerURL != "" {
@@ -720,6 +732,158 @@ func (a *Agent) closeAllConsoles() {
 	for _, h := range all {
 		_ = h.Close()
 	}
+}
+
+func (a *Agent) errImageNotFound(filename, arch string) error {
+	return fmt.Errorf(
+		"appliance image %q not found on controller (HTTP 404); build it with ./scripts/build_appliances.sh --arch %s and place the tarball in the controller's --appliance-dir",
+		filename, arch,
+	)
+}
+
+func (a *Agent) fetchImage(ctx context.Context, rawURL, expectedSHA256, arch string) (string, error) {
+	if arch == "" {
+		arch = goruntime.GOARCH
+	}
+	normArch := protocol.NormalizeArch(arch)
+	resolved := protocol.ResolveImageURL(strings.TrimSpace(rawURL), normArch)
+
+	a.stateMu.RLock()
+	ctrlURL := a.state.ControllerURL
+	nodeID := a.state.NodeID
+	nodeToken := a.state.NodeToken
+	a.stateMu.RUnlock()
+
+	isController := false
+	downloadURL := resolved
+	if strings.HasPrefix(resolved, "controller://") {
+		if ctrlURL == "" {
+			return "", errors.New("controller URL is not configured; cannot download controller:// image")
+		}
+		rel := strings.TrimLeft(strings.TrimPrefix(resolved, "controller://"), "/")
+		downloadURL = strings.TrimRight(ctrlURL, "/") + "/" + rel
+		isController = true
+	} else if !strings.HasPrefix(resolved, "http://") && !strings.HasPrefix(resolved, "https://") {
+		return "", fmt.Errorf("unsupported image URL scheme: %q", resolved)
+	}
+
+	parsed, err := url.Parse(downloadURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid image URL %q: %w", downloadURL, err)
+	}
+	filename := filepath.Base(parsed.Path)
+	if filename == "" || filename == "." || filename == "/" || strings.Contains(filename, "..") || strings.ContainsAny(filename, `/\`) {
+		sum := sha256.Sum256([]byte(downloadURL))
+		filename = "image-" + hex.EncodeToString(sum[:8]) + ".tar.gz"
+	}
+
+	cacheDir := filepath.Join(a.cfg.DataDir, "cache", "images")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return "", fmt.Errorf("create image cache dir: %w", err)
+	}
+	tmpDir := filepath.Join(a.cfg.DataDir, "tmp")
+	if err := os.MkdirAll(tmpDir, 0o700); err != nil {
+		return "", fmt.Errorf("create agent tmp dir: %w", err)
+	}
+	cachePath := filepath.Join(cacheDir, filename)
+
+	dlClient := &http.Client{
+		Transport: &http.Transport{
+			TLSClientConfig: a.tlsConfig(),
+		},
+	}
+
+	// Reuse cached tarball when its SHA-256 matches expectedSHA256 or controller HEAD X-DroidVE-SHA256.
+	if info, err := os.Stat(cachePath); err == nil && !info.IsDir() {
+		if localSHA, herr := runtime.FileSHA256(cachePath); herr == nil {
+			if expectedSHA256 != "" && strings.EqualFold(localSHA, expectedSHA256) {
+				log.Printf("[agent] reusing cached image %s (sha256=%s)", filename, localSHA[:12])
+				return cachePath, nil
+			}
+			if expectedSHA256 == "" && isController {
+				headReq, rerr := http.NewRequestWithContext(ctx, http.MethodHead, downloadURL, nil)
+				if rerr == nil {
+					headReq.Header.Set("X-DroidVE-Node-ID", nodeID)
+					headReq.Header.Set("X-DroidVE-Node-Token", nodeToken)
+					if headResp, derr := dlClient.Do(headReq); derr == nil {
+						remoteSHA := strings.TrimSpace(headResp.Header.Get("X-DroidVE-SHA256"))
+						status := headResp.StatusCode
+						_ = headResp.Body.Close()
+						if status == http.StatusNotFound {
+							return "", a.errImageNotFound(filename, normArch)
+						}
+						if status == http.StatusOK && remoteSHA != "" && strings.EqualFold(localSHA, remoteSHA) {
+							log.Printf("[agent] reusing cached image %s (verified via controller SHA-256 %s)", filename, localSHA[:12])
+							return cachePath, nil
+						}
+					}
+				}
+			}
+		}
+	}
+
+	log.Printf("[agent] downloading appliance image %s from %s", filename, downloadURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	if err != nil {
+		return "", err
+	}
+	if isController {
+		req.Header.Set("X-DroidVE-Node-ID", nodeID)
+		req.Header.Set("X-DroidVE-Node-Token", nodeToken)
+	}
+
+	resp, err := dlClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("download image %q: %w", filename, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return "", a.errImageNotFound(filename, normArch)
+	}
+	if resp.StatusCode != http.StatusOK {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return "", fmt.Errorf("download image %q failed (HTTP %d): %s", filename, resp.StatusCode, strings.TrimSpace(string(errBody)))
+	}
+
+	tmpFile, err := os.CreateTemp(tmpDir, "img-*.part")
+	if err != nil {
+		return "", fmt.Errorf("create temp image file: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	hasher := sha256.New()
+	written, err := io.Copy(io.MultiWriter(tmpFile, hasher), resp.Body)
+	closeErr := tmpFile.Close()
+	if err != nil {
+		return "", fmt.Errorf("write image %q: %w", filename, err)
+	}
+	if closeErr != nil {
+		return "", fmt.Errorf("close temp image %q: %w", filename, closeErr)
+	}
+
+	gotSHA := hex.EncodeToString(hasher.Sum(nil))
+	headerSHA := strings.TrimSpace(resp.Header.Get("X-DroidVE-SHA256"))
+	if headerSHA != "" && !strings.EqualFold(gotSHA, headerSHA) {
+		return "", fmt.Errorf("image %q SHA-256 mismatch against X-DroidVE-SHA256: expected %s got %s", filename, headerSHA, gotSHA)
+	}
+	if expectedSHA256 != "" && !strings.EqualFold(gotSHA, expectedSHA256) {
+		return "", fmt.Errorf("image %q SHA-256 mismatch against manifest: expected %s got %s", filename, expectedSHA256, gotSHA)
+	}
+
+	if err := os.Rename(tmpPath, cachePath); err != nil {
+		return "", fmt.Errorf("store cached image %q: %w", cachePath, err)
+	}
+	cleanupTmp = false
+
+	log.Printf("[agent] cached appliance image %s (%d bytes, sha256=%s)", filename, written, gotSHA[:12])
+	return cachePath, nil
 }
 
 func (a *Agent) handleHTTPProxy(ctx context.Context, req protocol.HTTPProxyRequest) (protocol.HTTPProxyResponse, error) {

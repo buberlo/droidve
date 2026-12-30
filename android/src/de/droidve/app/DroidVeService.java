@@ -212,8 +212,11 @@ public class DroidVeService extends Service {
         String caFingerprint = Prefs.getCaFingerprint(this);
 
         if (localController) {
+            File appliancesDir = new File(controllerDir, "appliances");
             //noinspection ResultOfMethodCallIgnored
             controllerDir.mkdirs();
+            //noinspection ResultOfMethodCallIgnored
+            appliancesDir.mkdirs();
             String adminPass = Prefs.getOrCreateLocalAdminPassword(this);
             if (!isProcessAlive(controllerProc)) {
                 List<String> ctrlCmd = new ArrayList<>();
@@ -223,6 +226,8 @@ public class DroidVeService extends Service {
                 ctrlCmd.add(":8443");
                 ctrlCmd.add("--data-dir");
                 ctrlCmd.add(controllerDir.getAbsolutePath());
+                ctrlCmd.add("--appliance-dir");
+                ctrlCmd.add(appliancesDir.getAbsolutePath());
                 ctrlCmd.add("--admin-password");
                 ctrlCmd.add(adminPass);
 
@@ -313,11 +318,23 @@ public class DroidVeService extends Service {
 
     private Process spawnProcess(List<String> cmd, final String tag, final LogBuffer logs) {
         try {
+            File filesDir = getFilesDir();
+            File tmpDir = new File(filesDir, "tmp");
+            File homeDir = new File(filesDir, "home");
+            File cacheDir = new File(filesDir, "cache");
+            //noinspection ResultOfMethodCallIgnored
+            tmpDir.mkdirs();
+            //noinspection ResultOfMethodCallIgnored
+            homeDir.mkdirs();
+            //noinspection ResultOfMethodCallIgnored
+            cacheDir.mkdirs();
+
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
             Map<String, String> env = pb.environment();
-            env.put("HOME", getFilesDir().getAbsolutePath());
-            env.put("TMPDIR", getCacheDir().getAbsolutePath());
+            env.put("TMPDIR", tmpDir.getAbsolutePath());
+            env.put("HOME", homeDir.getAbsolutePath());
+            env.put("XDG_CACHE_HOME", cacheDir.getAbsolutePath());
             final Process p = pb.start();
             Thread reader = new Thread(new Runnable() {
                 @Override
