@@ -1,4 +1,5 @@
 // Modified for DroidVE on 2026-12-30. See NOTICE for upstream attribution.
+#include "seccomp.hpp"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/openat2.h>
@@ -652,8 +653,14 @@ long dispatch_syscall(ucontext_t* uc) {
 
 }  // namespace plx
 
-extern "C" void plx_on_sigsys(int, siginfo_t*, void* ucv) {
+extern "C" void plx_on_sigsys(int, siginfo_t* info, void* ucv) {
     auto* uc = static_cast<ucontext_t*>(ucv);
+    // Never retry a syscall rejected by an inherited filter. Retrying in
+    // this handler recursively delivers SIGSYS until the stack is exhausted.
+    if (!info || info->si_errno != plx::kGuestTrap) {
+        plx::uc_set_ret(uc, -ENOSYS);
+        return;
+    }
     long ret = plx::dispatch_syscall(uc);
     if (ret != -0x7FFFFFFF) {
         plx::uc_set_ret(uc, ret);

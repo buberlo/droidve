@@ -70,6 +70,11 @@ func EnsureClusterTLS(dataDir string) (*ClusterTLS, error) {
 		return nil, fmt.Errorf("load server key pair: %w", err)
 	}
 
+	// Workers receive the CA fingerprint in the join URI and need its DER to verify the leaf.
+	if len(srvCert.Certificate) == 1 {
+		srvCert.Certificate = append(srvCert.Certificate, caCert.Raw)
+	}
+
 	sum := sha256.Sum256(caCert.Raw)
 	fp := strings.ToUpper(hex.EncodeToString(sum[:]))
 

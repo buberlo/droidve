@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 WORK_ROOT="${DROIDVE_WORK_DIR:-${REPO_ROOT}/.droidve-work}"
 OUT_DIR="${DROIDVE_OUT_DIR:-${WORK_ROOT}/out}"
-VERSION="${DROIDVE_VERSION:-0.1.1-mvp}"
+VERSION="${DROIDVE_VERSION:-0.1.2-mvp}"
 
 export GOCACHE="${GOCACHE:-${WORK_ROOT}/gocache}"
 export GOMODCACHE="${GOMODCACHE:-${WORK_ROOT}/gomod}"

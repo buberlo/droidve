@@ -2,6 +2,9 @@
 
 namespace plx {
 
+// Distinguish our emulation requests from denials by the Android app sandbox.
+constexpr int kGuestTrap = 0x4456;
+
 // Registers SIGSYS handler (via host libc so SA_RESTORER is populated on x86_64)
 // and installs the selective seccomp-BPF filter:
 //   - arch check (AUDIT_ARCH_CURRENT -> else KILL_PROCESS)

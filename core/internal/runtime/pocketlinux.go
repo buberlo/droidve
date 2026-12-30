@@ -381,6 +381,9 @@ func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.Ins
 		}
 	} else {
 		args := []string{"--root", mi.rootfsDir, "--instance-id", spec.ID}
+		if spec.WorkDir != "" {
+			args = append(args, "--cwd", spec.WorkDir)
+		}
 		if spec.Fakeroot != nil && !*spec.Fakeroot {
 			args = append(args, "--fakeroot", "0")
 		}
@@ -398,6 +401,10 @@ func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.Ins
 		"DROIDVE_DATA_DIR="+mi.dataDir,
 		"DROIDVE_RUNTIME_DIR="+mi.runtimeDir,
 	)
+	if !a.useHostExec(spec) {
+		// Android's inherited PATH contains host tools only. Manifest values still take precedence.
+		env = append(env, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+	}
 	hasTerm := false
 	for k, v := range spec.Env {
 		if k == "TERM" {
@@ -413,10 +420,10 @@ func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.Ins
 	// Start attached to a real PTY (pty.StartWithSize sets Setsid+Setctty creating a dedicated process group).
 	// If PTY allocation is unavailable in a restricted sandbox, fall back to pipes + Setpgid: true.
 	var (
-		ptmx       *os.File
-		outReader  io.ReadCloser
-		stdinPipe  io.WriteCloser
-		startErr   error
+		ptmx      *os.File
+		outReader io.ReadCloser
+		stdinPipe io.WriteCloser
+		startErr  error
 	)
 
 	ptmx, startErr = pty.StartWithSize(cmd, &pty.Winsize{Cols: 120, Rows: 34})
@@ -579,15 +586,15 @@ func (a *PocketLinuxAdapter) Stop(ctx context.Context, id string) (protocol.Inst
 	mi.status = protocol.StateStopping
 	pid := mi.pid
 	waitDone := mi.waitDone
-	ptmx := mi.ptmx
+	interactiveShell := mi.ptmx != nil && len(mi.spec.Command) > 1 && mi.spec.Command[1] == "-i"
 	mi.mu.Unlock()
 
 	if pid > 0 {
-		// Signal the whole process group first (SIGTERM + SIGHUP so interactive PTY shells exit cleanly)
+		// SIGHUP tells services such as Gitea to replace themselves. Only hang up interactive shells.
 		if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
 			_ = syscall.Kill(pid, syscall.SIGTERM)
 		}
-		if ptmx != nil {
+		if interactiveShell {
 			_ = syscall.Kill(-pid, syscall.SIGHUP)
 		}
 	}

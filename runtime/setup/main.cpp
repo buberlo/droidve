@@ -40,6 +40,44 @@ void write_xattr(const std::string& path, uint32_t uid, uint32_t gid, uint32_t f
     }
 }
 
+// Android app storage may reject link(2). Preserve the contents and guest
+// metadata of regular files without following symlinks in the link source.
+bool copy_hardlink(const std::string& dest, const std::string& rel, const std::string& target) {
+    int in = open(dest.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    for (size_t pos = 0; in >= 0;) {
+        size_t end = rel.find('/', pos);
+        int next = openat(in, rel.substr(pos, end - pos).c_str(),
+                          O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        close(in);
+        in = next;
+        if (end == std::string::npos) break;
+        pos = end + 1;
+    }
+    if (in < 0) return false;
+    struct stat st{};
+    bool ok = fstat(in, &st) == 0 && S_ISREG(st.st_mode);
+    int out = ok ? open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600) : -1;
+    ok = out >= 0;
+    char buf[32768];
+    while (ok) {
+        ssize_t n = read(in, buf, sizeof(buf));
+        if (n == 0) break;
+        if (n < 0) { ok = false; break; }
+        for (ssize_t off = 0; off < n;) {
+            ssize_t w = write(out, buf + off, n - off);
+            if (w <= 0) { ok = false; break; }
+            off += w;
+        }
+    }
+    if (ok) ok = fchmod(out, st.st_mode & 0777) == 0;
+    PlxStatXattr xa{};
+    if (ok && fgetxattr(in, kPlxStatXattr, &xa, sizeof(xa)) == sizeof(xa))
+        ok = fsetxattr(out, kPlxStatXattr, &xa, sizeof(xa), 0) == 0;
+    close(in);
+    if (out >= 0 && close(out) != 0) ok = false;
+    return ok;
+}
+
 void mkdir_p(const std::string& path, mode_t mode) {
     std::string cur;
     for (size_t i = 0; i < path.size(); ++i) {
@@ -487,7 +525,9 @@ int main(int argc, char** argv) {
                 ensure_parent_dir(target);
                 unlink(target.c_str());
                 std::string ltarget = dest + "/" + lrel;
-                if (link(ltarget.c_str(), target.c_str()) != 0) {
+                if (link(ltarget.c_str(), target.c_str()) != 0 &&
+                    !((errno == EACCES || errno == EPERM || errno == EOPNOTSUPP) &&
+                      copy_hardlink(dest, lrel, target))) {
                     perror(target.c_str());
                     return 1;
                 }

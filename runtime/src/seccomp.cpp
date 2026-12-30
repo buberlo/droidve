@@ -65,7 +65,7 @@ void emit_ip_allow(BpfBuf& prog, const AddrRange& r) {
 
 void emit_trap_nr(BpfBuf& prog, uint32_t nr) {
     prog.push(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 1));
-    prog.push(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP));
+    prog.push(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP | kGuestTrap));
 }
 
 }  // namespace
@@ -101,7 +101,7 @@ void install_seccomp_and_signals() {
     prog.push(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_mprotect, 0, 4));
     prog.push(BPF_STMT(BPF_LD | BPF_W | BPF_ABS, static_cast<uint32_t>(offsetof(seccomp_data, args[2]))));
     prog.push(BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, PROT_EXEC, 0, 1));
-    prog.push(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP));
+    prog.push(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP | kGuestTrap));
     prog.push(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
 
     // clone(flags, stack, ...): trap only non-thread calls with CLONE_VM or CLONE_VFORK
@@ -110,7 +110,7 @@ void install_seccomp_and_signals() {
     prog.push(BPF_STMT(BPF_LD | BPF_W | BPF_ABS, static_cast<uint32_t>(offsetof(seccomp_data, args[0]))));
     prog.push(BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 2, 0));
     prog.push(BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_VM | CLONE_VFORK, 0, 1));
-    prog.push(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP));
+    prog.push(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP | kGuestTrap));
     prog.push(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
 
     const uint32_t kTrapped[] = {

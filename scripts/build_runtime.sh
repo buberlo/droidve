@@ -19,7 +19,7 @@ if [[ ${1:-} != --android ]]; then
     build_runtime host host
 fi
 if [[ ${1:-} != --host ]]; then
-    export ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/29.0.14206865
+    export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_HOME:-$HOME/Android/Sdk}/ndk/29.0.14206865}"
     build_runtime android android-arm64 \
         -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
         -DANDROID_PLATFORM=android-29 -DANDROID_ABI=arm64-v8a

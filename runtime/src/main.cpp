@@ -169,8 +169,9 @@ int main(int argc, char** argv) {
     sigset_t unblock;
     sigemptyset(&unblock);
     sigaddset(&unblock, SIGTERM);
+    sigaddset(&unblock, SIGHUP);
     sigaddset(&unblock, SIGSYS);
-    if (signal(SIGTERM, SIG_DFL) == SIG_ERR || sigprocmask(SIG_UNBLOCK, &unblock, nullptr)) {
+    if (signal(SIGHUP, SIG_DFL) == SIG_ERR || signal(SIGTERM, SIG_DFL) == SIG_ERR || sigprocmask(SIG_UNBLOCK, &unblock, nullptr)) {
         perror("signal setup");
         return 1;
     }

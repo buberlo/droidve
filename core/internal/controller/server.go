@@ -30,6 +30,7 @@ type Config struct {
 	PublicURL      string
 	DiscoveryPort  int
 	ApplianceDir   string
+	ProxyBind      string
 	ProxyPortStart int
 	ProxyPortEnd   int
 	Version        string
@@ -61,7 +62,7 @@ func New(cfg Config) (*Server, error) {
 		cfg.DataDir = "./controller-data"
 	}
 	if cfg.Version == "" {
-		cfg.Version = "0.1.1-mvp"
+		cfg.Version = "0.1.2-mvp"
 	}
 
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "tmp"), 0o700); err != nil {
@@ -108,7 +109,7 @@ func New(cfg Config) (*Server, error) {
 		fp = tlsInfo.CAFingerprint
 	}
 
-	bindHost := ""
+	bindHost := cfg.ProxyBind
 	if h, _, err := net.SplitHostPort(cfg.ListenAddr); err == nil && (h == "127.0.0.1" || h == "localhost" || h == "::1") {
 		bindHost = h
 	}

@@ -1,10 +1,10 @@
-# DroidVE (v0.1.1-mvp)
+# DroidVE (v0.1.2-mvp)
 
 **DroidVE** is a rootless, Proxmox-like cluster and appliance manager for running headless Linux guests on Android phones and tablets — designed around **"install, join, manage from PC"** with no root access, unlocked bootloader, or developer options required.
 
 See the full design document in [docs/konzept.md](docs/konzept.md).
 
-> **Early MVP Status:** DroidVE `v0.1.1-mvp` is an early, work-in-progress MVP. The control plane, Web UI, headless seccomp-BPF runtime, and real Debian 13 appliances (Gitea 1.23.6 and llama.cpp b13810 + SmolLM2-135M) have been verified end-to-end on Linux `x86_64` and ARM64 binaries have been smoke-tested under `qemu-aarch64`, **but it has not yet been tested on real Android devices**. Feedback and device test reports are very welcome!
+> **Early MVP, tested on hardware.** On a RedMagic Astra (NP05J, Android 16, ARM64), Debian 13.8 and Gitea 1.23.6 ran together under the Android app UID. The Mac controller managed both over Wi-Fi. See the [Astra test report](docs/astra-0.1.2.md) for reproduction steps and limits. Physical-device llama.cpp testing is still pending.
 
 ![DroidVE Web UI](docs/webui-screenshot.png)
 
@@ -36,7 +36,7 @@ See the full design document in [docs/konzept.md](docs/konzept.md).
 +----------------------------------------------------------+
 ```
 
-### Key Features in v0.1.1-mvp
+### Key Features in v0.1.2-mvp
 - **Automatic Controller → Node Image Delivery**: Point the controller at `--appliance-dir <dir>` (default: `<data-dir>/appliances`, fallback: `./appliances` or `DROIDVE_APPLIANCE_DIR`). When you click **Deploy** in the Web UI, the target agent automatically resolves `{arch}` (`arm64` / `amd64`), downloads `controller:///api/v1/images/<file>` over authenticated HTTPS (`X-DroidVE-Node-ID` + `X-DroidVE-Node-Token`), verifies `X-DroidVE-SHA256`, caches the tarball under `<agent-data-dir>/cache/images/`, and extracts it into the guest's `rootfs/`.
 - **Dedicated Per-Guest Root-Path Proxy Ports**: Each running guest with exposed ports automatically gets a dedicated HTTP listener port on the controller (configurable via `--proxy-port-start 20000` / `--proxy-port-end 20999`), forwarding `/` directly over the agent WebSocket tunnel to the guest's `127.0.0.1:<guest_port>`. The Web UI's **Open Service ↗** button opens `http://<controller-host>:<port>/` so web apps like **Gitea** and **llama.cpp** work cleanly without path-prefix breakage (the legacy `/proxy/{node}/{id}/{port}/` endpoint also remains available).
 - **Native Android Bionic PIE Core**: `libdroidve_core.so` is cross-compiled with `GOOS=android GOARCH=arm64 CGO_ENABLED=1 -buildmode=pie` against NDK r29 (API 29), linking only standard Android NDK/Bionic libraries (`libc.so`, `libdl.so`, `liblog.so`). Go networking guards `net.Interfaces()` against Android 11+ SELinux netlink `EACCES`/`EPERM` with UDP-dial LAN IP detection and `255.255.255.255` broadcast fallback, and all temp/cache paths stay inside app-private storage (`TMPDIR`, `HOME`, `XDG_CACHE_HOME`).
