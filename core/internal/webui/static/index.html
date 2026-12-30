@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23e57000'/%3E%3Cpath d='M8 9l8 7-8 7M17 23h7' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
   <title>DroidVE — Virtual Environment</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -39,7 +40,7 @@
   <div id="app" class="app-shell">
     <!-- Top Bar -->
     <header class="topbar">
-      <div class="topbar-left">
+      <div class="topbar-left"><button id="nav-toggle" class="btn-icon" aria-label="Toggle inventory"></button>
         <div class="brand" id="brand-home" title="Datacenter Overview">
           <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
             <rect x="2" y="2" width="28" height="28" rx="6" fill="#e57000"/>
@@ -62,9 +63,10 @@
     <div class="workspace">
       <aside class="sidebar">
         <div class="sidebar-header">
-          <span>Server View</span>
+          <span>Inventory</span>
           <button id="btn-refresh" class="btn-icon" title="Refresh cluster state">&#x21bb;</button>
         </div>
+        <label class="filter"><span id="search-symbol"></span><input id="filter-tree" type="search" placeholder="Search inventory" aria-label="Search inventory"></label>
         <div id="resource-tree" class="tree-container"></div>
       </aside>
 
@@ -74,11 +76,11 @@
     </div>
 
     <!-- Bottom Collapsible Tasks Drawer (Proxmox VE style) -->
-    <section id="tasks-drawer" class="tasks-drawer collapsed">
-      <div id="tasks-toggle" class="tasks-header">
+    <section id="tasks-drawer" class="tasks-drawer">
+      <div role="button" tabindex="0" aria-expanded="true" id="tasks-toggle" class="tasks-header">
         <div class="tasks-title">
           <span class="chevron" id="tasks-chevron">&#9650;</span>
-          <span>Tasks</span>
+          <span>Recent Tasks</span>
           <span class="tasks-summary" id="tasks-summary">No recent tasks</span>
         </div>
         <div class="tasks-meta" id="tasks-count">0</div>

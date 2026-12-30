@@ -7,7 +7,6 @@
     nodes: [],
     appliances: [],
     tasks: [],
-    pairing: null,
     selected: { type: 'datacenter', nodeId: null, guestId: null },
     guestTab: 'summary',
     snapshots: [],
@@ -135,7 +134,11 @@
         if (state.selected.type === 'guest' && state.guestTab === 'console' && $('console-screen')) {
           updateGuestHeaderOnly();
         } else {
+          // Keep the current columns visible when polling a narrow viewport.
+          const tables = () => [...$('main-content').querySelectorAll('.table-wrap, .panel-body, .tabs')];
+          const offsets = tables().map(el => el.scrollLeft);
           renderMain();
+          tables().forEach((el,i) => { el.scrollLeft = offsets[i] || 0; });
         }
       }
     } catch (err) {
@@ -157,62 +160,68 @@
     pill.classList.toggle('warn', total === 0 || online < total);
   }
 
-  function renderTree() {
-    const el = $('resource-tree');
-    const isDC = state.selected.type === 'datacenter';
-    let html = `
-      <div class="tree-item ${isDC ? 'active' : ''}" data-select="datacenter">
-        <span>&#9635;</span>
-        <span class="tree-label">Datacenter</span>
-        <span class="tree-badge">${state.nodes.length}</span>
-      </div>
-    `;
-
-    for (const node of state.nodes) {
-      const activeNode = state.selected.type === 'node' && state.selected.nodeId === node.id;
-      const dotClass = !node.approved ? 'dot-amber' : (node.online ? 'dot-green' : 'dot-red');
-      const ramPct = pct(node.ram_used_mb, node.ram_total_mb);
-      const badgeText = !node.approved ? 'pending' : (node.online ? `${ramPct}%` : 'offline');
-
-      html += `
-        <div class="tree-item tree-node ${activeNode ? 'active' : ''}" data-select="node" data-node="${esc(node.id)}">
-          <span class="dot ${dotClass}"></span>
-          <span class="tree-label" title="${esc(node.name)} (${esc(node.id)})">${esc(node.name)}</span>
-          <span class="tree-badge">${esc(badgeText)}</span>
-        </div>
-      `;
-
-      const instances = node.instances || [];
-      for (const g of instances) {
-        const activeGuest = state.selected.type === 'guest' && state.selected.nodeId === node.id && state.selected.guestId === g.id;
-        const gDot = g.status === 'RUNNING' ? 'dot-green' : (g.status === 'FAILED' ? 'dot-red' : 'dot-gray');
-        const shortAdapter = (g.adapter || 'linux').replace('linux-', '');
-        html += `
-          <div class="tree-item tree-guest ${activeGuest ? 'active' : ''}" data-select="guest" data-node="${esc(node.id)}" data-guest="${esc(g.id)}">
-            <span class="dot ${gDot}"></span>
-            <span class="tree-label" title="${esc(g.name)} (${esc(g.id)})">${esc(g.name)}</span>
-            <span class="tree-badge">${esc(shortAdapter)}</span>
-          </div>
-        `;
-      }
-    }
-    el.innerHTML = html;
-
-    el.querySelectorAll('.tree-item').forEach((item) => {
-      item.addEventListener('click', () => {
-        const type = item.dataset.select;
-        selectView(type, item.dataset.node || null, item.dataset.guest || null);
-      });
-    });
+  const paths = {
+    dc:'M3 21V3h12v18M15 8h6v13M1 21h22M7 7h1m3 0h.1M7 11h1m3 0h.1M7 15h1m3 0h.1',
+    node:'M3 4h18v7H3zM3 13h18v7H3zM6 7.5h1m-1 9h1',
+    guest:'M2 4h20v13H2zM12 17v4m-5 0h10',
+    search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2 6 6 6',
+    chart:'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
+    memory:'M2 6h20v12H2zM6 10v4m4-4v4m4-4v4m4-4v4M6 18v2m4-2v2m4-2v2m4-2v2',
+    disk:'M3 6a9 3 0 1 0 18 0 9 3 0 1 0-18 0M3 6v12a9 3 0 0 0 18 0V6M3 12a9 3 0 0 0 18 0',
+    box:'M12 2 2 7v10l10 5 10-5V7L12 2Zm0 20V12L2 7m10 5 10-5M7 4.5l10 5',
+    refresh:'M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3m-1 5a8 8 0 0 0 15 3',
+    theme:'M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z',
+    exit:'M10 4H3v16h7m-1-8h12m-5-5 5 5-5 5',
+    terminal:'M4 5l7 7-7 7m9 0h7',
+    tasks:'M9 5h12M9 12h12M9 19h12M2 5l1 1 2-2m-3 8 1 1 2-2m-3 8 1 1 2-2',
+    menu:'M3 5h18M3 12h18M3 19h18',
+    arrow:'M9 5l7 7-7 7',
+    plus:'M12 4v16M4 12h16'
+  };
+  function icon(name) {
+    return `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
   }
 
+  const folded = new Set();
+  let dcTab = 'Summary';
+  function renderTree() {
+    const q = $('filter-tree').value.toLowerCase().trim();
+    const matches = item => [item.name,item.id,item.lan_ip,item.appliance].some(v => v?.toLowerCase().includes(q));
+    const row = (type, n, g, expandable, dot) => {
+      const item = g || n;
+      const key = item?.id || 'root';
+      const active = state.selected.type === type && (!n || state.selected.nodeId === n.id) && (!g || state.selected.guestId === g.id);
+      const open = !!q || !folded.has(key);
+      const name = item?.name || 'Datacenter';
+      return `<div class="tree-row tree-${type} ${active?'active':''}">
+        ${expandable && !q ? `<button class="branch" data-fold="${esc(key)}" aria-expanded="${open}" aria-label="Toggle ${esc(name)}">${icon('arrow')}</button>` : '<span class="branch"></span>'}
+        <button class="tree-item" data-select="${type}" data-node="${esc(n?.id||'')}" data-guest="${esc(g?.id||'')}" title="${esc(name)}">
+          <span class="symbol">${icon(item ? type : 'dc')}${dot ? `<i class="dot dot-${dot}"></i>` : ''}</span>
+          <span class="tree-label">${esc(name)}</span>
+        </button></div>`;
+    };
+    let html = row('datacenter',null,null,state.nodes.length);
+    if (q || !folded.has('root')) for (const n of state.nodes) {
+      const guests = (n.instances || []).filter(g => !q || matches(n) || matches(g));
+      if (q && !matches(n) && !guests.length) continue;
+      html += row('node',n,null,guests.length,!n.approved?'amber':n.online?'green':'red');
+      if (q || !folded.has(n.id)) for (const g of guests)
+        html += row('guest',n,g,false,!n.online?'gray':g.status==='RUNNING'?'green':g.status==='FAILED'?'red':'gray');
+    }
+    $('resource-tree').innerHTML = html;
+  }
+
+
   function selectView(type, nodeId = null, guestId = null) {
-    const switchingGuest = state.selected.type !== type || state.selected.nodeId !== nodeId || state.selected.guestId !== guestId;
+    const switchingGuest = state.consoleWS || state.logsTimer || state.selected.type !== type || state.selected.nodeId !== nodeId || state.selected.guestId !== guestId;
     if (switchingGuest) {
       closeConsoleWS();
       clearLogsTimer();
       state.consoleBuffer = '';
     }
+    if (type === 'datacenter') dcTab = 'Summary';
+    $('main-content').scrollTop = 0;
+    document.body.classList.remove('show-inventory');
     state.selected = { type, nodeId, guestId };
     if (type !== 'guest') {
       state.guestTab = 'summary';
@@ -231,7 +240,8 @@
       return;
     }
     const latest = tasks[0];
-    $('tasks-summary').textContent = `${latest.action} (${latest.node_name || latest.node_id || 'cluster'}) — ${latest.status}`;
+    const actionName = t => t.action.replaceAll('_',' ').replace('instance','guest').replace(/^./, c => c.toUpperCase());
+    $('tasks-summary').textContent = `${actionName(latest)} (${latest.node_name || latest.node_id || 'cluster'}) — ${latest.status}`;
 
     tbody.innerHTML = tasks.map((t) => {
       const cls = t.status === 'ok' ? 'chip-ok' : (t.status === 'error' ? 'chip-err' : 'chip-warn');
@@ -240,7 +250,7 @@
           <td class="mono">${esc(formatTime(t.started_at))}</td>
           <td>${esc(t.node_name || t.node_id || '-')}</td>
           <td class="mono">${esc(t.instance_id || '-')}</td>
-          <td class="mono">${esc(t.action)}</td>
+          <td >${esc(actionName(t))}</td>
           <td>${esc(t.user || '-')}</td>
           <td><span class="chip ${cls}">${esc(t.status)}</span></td>
           <td class="mono">${t.duration_ms ? t.duration_ms + ' ms' : '-'}</td>
@@ -263,7 +273,7 @@
   // --- Datacenter View ---
   function renderDatacenterView() {
     const sum = state.cluster?.summary || {};
-    const ramPct = pct(sum.ram_used_mb, sum.ram_total_mb);
+
     const pendingNodes = state.nodes.filter((n) => !n.approved);
 
     let pendingHTML = '';
@@ -305,72 +315,58 @@
       `;
     }).join('');
 
-    const pairingHTML = state.pairing ? renderPairingBlock(state.pairing) : `
-      <p class="muted">Generate a short-lived QR code and 6-digit pairing code to onboard Android or Linux worker nodes.</p>
-      <button class="btn btn-primary" id="dc-gen-pairing">Generate Onboarding QR Code</button>
-    `;
+    const nodes = state.nodes;
+    const guests = nodes.flatMap(n => (n.instances || []).map(g => ({n,g})));
+    const online = nodes.filter(n => n.online);
+    const total = field => online.reduce((s,n) => s + (n[field] || 0),0);
+    const disk = total('disk_total_mb');
+    const meter = (name,label,used,capacity) => {
+      const percent = pct(used,capacity);
+      return `<section class="panel"><div class="panel-header">${icon(name)}${label}</div>
+        <div class="usage ${name}"><div class="ring" style="--pct:${percent}%"><b>${capacity?percent+'%':'—'}</b></div>
+        <dl><dt>Used</dt><dd>${formatMB(used)}</dd><dt>Free</dt><dd>${formatMB(capacity-used)}</dd><dt>Total</dt><dd>${formatMB(capacity)}</dd></dl></div></section>`;
+    };
+    const status = (ok,text) => `<span class="condition"><i class="dot dot-${ok?'green':'gray'}"></i>${esc(text)}</span>`;
+    const link = (n,g) => `<button class="resource" data-open="${esc(n.id)}" data-id="${esc(g?.id||'')}">${icon(g?'guest':'node')}${esc((g||n).name)}</button>`;
+    const table = (kind,title,headers,rows,empty) => `<section class="panel listing"><div class="panel-header">${icon(kind)}${title}<span class="count">${rows.length}</span></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.join('') || `<tr><td colspan="${headers.length}" class="muted">${empty}</td></tr>`}</tbody></table></div></section>`;
+    const nodeTable = table('node','Nodes',['Name','Status','Address','System','Memory','Free space','Battery','Temperature'],nodes.map(n => `<tr>
+      <td>${link(n)}</td><td>${status(n.online && n.approved,!n.approved?'Pending':n.online?'Online':'Offline')}</td>
+      <td>${esc(n.lan_ip || '—')}</td><td>${n.android_version?'Android '+esc(n.android_version):esc(n.os)}</td>
+      <td><div class="barline"><progress value="${pct(n.ram_used_mb,n.ram_total_mb)}" max="100"></progress>${pct(n.ram_used_mb,n.ram_total_mb)}%</div></td>
+      <td>${formatMB(n.disk_free_mb)}</td><td>${n.battery_pct>=0?n.battery_pct+'%'+(n.charging?' · Charging':''):'—'}</td>
+      <td>${n.temp_c>0?n.temp_c.toFixed(1)+' °C':'—'}</td></tr>`),'Add a node to connect your first device.');
+    const guestTable = table('guest','Guests',['Name','Status','Node','Guest ID','Memory','Target','Service',''],guests.map(({n,g}) => {
+      const running = n.online && g.status==='RUNNING';
+      const url = running && g.ports?.length && resolveServiceURL(n,g,g.ports[0]).url;
+      return `<tr><td>${link(n,g)}</td><td>${status(running,running?'Running':n.online?g.status:'Offline')}</td>
+        <td>${esc(n.name)}</td><td class="mono">${esc(g.id)}</td><td>${running?formatMB(g.ram_mb):'—'}</td>
+        <td>${formatMB(g.memory_target_mib)}</td><td>${url?`<a href="${esc(url)}" target="_blank" rel="noopener">Open ↗</a>`:'—'}</td>
+        <td><button class="btn btn-sm" data-console data-open="${esc(n.id)}" data-id="${esc(g.id)}" ${running?'':'disabled'}>${icon('terminal')}Console</button></td></tr>`;
+    }),'No guests yet. Select Create Guest to deploy an appliance.');
+    const summary = `<div class="overview">
+      <section class="panel"><div class="panel-header">${icon('chart')}Cluster status</div>
+      <div class="health"><div>${icon('node')}Nodes online <b>${online.length} / ${nodes.length}</b></div>
+      <div>${icon('guest')}Guests running <b>${sum.guests_running||0} / ${guests.length}</b></div>
+      <div>${icon('box')}Appliances <b>${state.appliances.length}</b></div></div></section>
+      ${meter('memory','Memory usage',total('ram_used_mb'),total('ram_total_mb'))}
+      ${meter('disk','Storage usage',disk-total('disk_free_mb'),disk)}</div>`;
+    const views = {Summary:summary+nodeTable+guestTable,Nodes:nodeTable,Guests:guestTable,Appliances:`<div class="appliance-grid">${appsHTML}</div>`};
+    $('main-content').innerHTML = `<div class="view-header"><div class="view-title">${icon('dc')}<h2>Datacenter</h2>
+      <span class="muted">${esc(state.cluster?.cluster_name)}</span></div>
+      <span class="muted updated">Updated ${esc(formatTime(new Date()))}</span></div>
+      <div class="tabs">${Object.keys(views).map((name,i)=>`<button class="tab ${dcTab===name?'active':''}" data-section="${name}">${icon(['chart','node','guest','box'][i])}${name}</button>`).join('')}</div>
+      ${pendingHTML}${views[dcTab]}`;
+    document.querySelectorAll('[data-section]').forEach(btn => btn.onclick = () => {
+      dcTab = btn.dataset.section;
+      renderDatacenterView();
+    });
+    document.querySelectorAll('[data-open]').forEach(btn => btn.onclick = () => {
+      state.guestTab = btn.hasAttribute('data-console') ? 'console' : 'summary';
+      selectView(btn.dataset.id?'guest':'node',btn.dataset.open,btn.dataset.id || null);
+    });
 
-    $('main-content').innerHTML = `
-      <div class="view-header">
-        <div class="view-title">
-          <h2>Datacenter Summary</h2>
-          <span class="chip">${esc(state.cluster?.cluster_name || 'DroidVE Cluster')}</span>
-        </div>
-        <div class="toolbar">
-          <button class="btn btn-primary" id="dc-create-guest">+ Create Guest</button>
-          <button class="btn btn-secondary" id="dc-add-node">+ Add Node (QR)</button>
-        </div>
-      </div>
-
-      ${pendingHTML}
-
-      <div class="card-grid">
-        <div class="stat-card">
-          <div class="stat-label">Nodes Online</div>
-          <div class="stat-value">${sum.nodes_online || 0} / ${sum.nodes_total || 0}</div>
-          <div class="stat-sub">${sum.nodes_pending || 0} pending approval</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Running Guests</div>
-          <div class="stat-value">${sum.guests_running || 0} / ${sum.guests_total || 0}</div>
-          <div class="stat-sub">Rootless userspace systems</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Cluster RAM</div>
-          <div class="stat-value">${ramPct}%</div>
-          <div class="progress"><div class="progress-fill ${ramPct > 85 ? 'crit' : ramPct > 70 ? 'high' : ''}" style="width:${ramPct}%"></div></div>
-          <div class="stat-sub">${formatMB(sum.ram_used_mb)} / ${formatMB(sum.ram_total_mb)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Appliance Catalog</div>
-          <div class="stat-value">${sum.appliances || state.appliances.length}</div>
-          <div class="stat-sub">1-click deploy templates</div>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-header">
-          <span>Appliance Catalog</span>
-          <span class="muted" style="font-weight:400;font-size:12px">droidve/v1 manifests</span>
-        </div>
-        <div class="panel-body">
-          <div class="appliance-grid">${appsHTML}</div>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-header">
-          <span>Cluster Onboarding (QR / 6-Digit Pairing Code)</span>
-          <button class="btn btn-secondary btn-sm" id="dc-regen-pairing">New Code</button>
-        </div>
-        <div class="panel-body" id="dc-pairing-body">${pairingHTML}</div>
-      </div>
-    `;
-
-    $('dc-create-guest')?.addEventListener('click', () => openCreateGuestModal());
-    $('dc-add-node')?.addEventListener('click', () => openPairingModal());
-    $('dc-gen-pairing')?.addEventListener('click', () => generatePairing(false, true));
-    $('dc-regen-pairing')?.addEventListener('click', () => generatePairing(false, true));
 
     document.querySelectorAll('[data-deploy-app]').forEach((btn) => {
       btn.addEventListener('click', () => openCreateGuestModal(null, btn.dataset.deployApp));
@@ -498,7 +494,7 @@
     $('main-content').innerHTML = `
       <div class="view-header">
         <div class="view-title">
-          <h2>Node: ${esc(node.name)}</h2>
+          ${icon('node')}<h2>Node: ${esc(node.name)}</h2>
           ${statusChip}
           <span class="chip mono">${esc(node.os || '?')}/${esc(node.arch || '?')}</span>
         </div>
@@ -619,7 +615,7 @@
     $('main-content').innerHTML = `
       <div class="view-header">
         <div class="view-title">
-          <h2>${esc(g.name)}</h2>
+          ${icon('guest')}<h2>${esc(g.name)}</h2>
           <span id="guest-status-badge" class="chip ${stCls}">${esc(g.status)}</span>
           <span class="chip mono">${esc(g.adapter)}</span>
           <span class="muted mono" style="font-size:12px">on ${esc(node.name)}</span>
@@ -634,10 +630,10 @@
       </div>
 
       <div class="tabs">
-        <div class="tab ${state.guestTab === 'summary' ? 'active' : ''}" data-tab="summary">Summary</div>
-        <div class="tab ${state.guestTab === 'console' ? 'active' : ''}" data-tab="console">Console</div>
-        <div class="tab ${state.guestTab === 'logs' ? 'active' : ''}" data-tab="logs">Logs</div>
-        <div class="tab ${state.guestTab === 'snapshots' ? 'active' : ''}" data-tab="snapshots">Snapshots</div>
+        <button class="tab ${state.guestTab === 'summary' ? 'active' : ''}" data-tab="summary">Summary</button>
+        <button class="tab ${state.guestTab === 'console' ? 'active' : ''}" data-tab="console">Console</button>
+        <button class="tab ${state.guestTab === 'logs' ? 'active' : ''}" data-tab="logs">Logs</button>
+        <button class="tab ${state.guestTab === 'snapshots' ? 'active' : ''}" data-tab="snapshots">Snapshots</button>
       </div>
 
       <div id="guest-tab-body">${tabBody}</div>
@@ -1115,20 +1111,12 @@
     $('modal-create-guest').classList.remove('hidden');
   }
 
-  async function generatePairing(requireApproval = false, updateDC = false) {
+  async function generatePairing(requireApproval = false) {
     try {
       const res = await api('POST', '/api/v1/cluster/pairing', { require_approval: requireApproval });
-      state.pairing = res;
       if (!$('modal-pairing').classList.contains('hidden')) {
         $('modal-pairing-body').innerHTML = renderPairingBlock(res);
         bindCopyButtons();
-      }
-      if (updateDC && state.selected.type === 'datacenter') {
-        const dcBody = $('dc-pairing-body');
-        if (dcBody) {
-          dcBody.innerHTML = renderPairingBlock(res);
-          bindCopyButtons();
-        }
       }
     } catch (err) {
       showToast('Failed to generate pairing code: ' + err.message, true);
@@ -1136,13 +1124,46 @@
   }
 
   function openPairingModal() {
+    $('modal-pairing-body').textContent = 'Generating pairing code…';
     $('modal-pairing').classList.remove('hidden');
     const reqApproval = $('pairing-require-approval').checked;
-    generatePairing(reqApproval, true);
+    generatePairing(reqApproval);
   }
 
   // --- Event Wiring & Boot ---
   function bindGlobalEvents() {
+    for (const [id, glyph, label] of [
+      ['btn-theme','theme',''],['btn-logout','exit','Logout'],['btn-refresh','refresh',''],
+      ['nav-toggle','menu',''],['search-symbol','search',''],['btn-create-guest','plus','Create Guest'],
+      ['btn-add-node','node','Add Node']
+    ]) $(id).innerHTML = icon(glyph) + label;
+    $('filter-tree').oninput = renderTree;
+    $('nav-toggle').onclick = () => document.body.classList.toggle('show-inventory');
+    $('resource-tree').onclick = e => {
+      const branch = e.target.closest('[data-fold]');
+      if (branch) {
+        const key = branch.dataset.fold;
+        if (folded.has(key)) folded.delete(key); else folded.add(key);
+        renderTree();
+        return;
+      }
+      const item = e.target.closest('[data-select]');
+      if (item) {
+        state.guestTab = 'summary';
+        selectView(item.dataset.select,item.dataset.node || null,item.dataset.guest || null);
+      }
+    };
+    $('tasks-toggle').onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('tasks-toggle').click(); }
+    };
+    const mobile = matchMedia('(max-width: 760px)');
+    mobile.onchange = () => {
+      $('tasks-drawer').classList.toggle('collapsed', mobile.matches);
+      $('tasks-toggle').setAttribute('aria-expanded', !mobile.matches);
+      document.body.classList.remove('show-inventory');
+    };
+    mobile.onchange();
+
     $('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       $('login-error').classList.add('hidden');
@@ -1154,7 +1175,7 @@
         $('login-pass').value = '';
         hideLogin();
         await refreshAll(true);
-        generatePairing(false, true);
+
       } catch (err) {
         $('login-error').textContent = err.message;
         $('login-error').classList.remove('hidden');
@@ -1180,11 +1201,11 @@
     $('btn-refresh').addEventListener('click', () => refreshAll(true));
     $('btn-create-guest').addEventListener('click', () => openCreateGuestModal());
     $('btn-add-node').addEventListener('click', () => openPairingModal());
-    $('btn-regen-pairing').addEventListener('click', () => generatePairing($('pairing-require-approval').checked, true));
-    $('pairing-require-approval').addEventListener('change', () => generatePairing($('pairing-require-approval').checked, true));
+    $('btn-regen-pairing').addEventListener('click', () => generatePairing($('pairing-require-approval').checked));
+    $('pairing-require-approval').addEventListener('change', () => generatePairing($('pairing-require-approval').checked));
 
     $('tasks-toggle').addEventListener('click', () => {
-      $('tasks-drawer').classList.toggle('collapsed');
+      $('tasks-toggle').setAttribute('aria-expanded', !$('tasks-drawer').classList.toggle('collapsed'));
     });
 
     document.querySelectorAll('.modal-close').forEach((btn) => {
@@ -1245,7 +1266,7 @@
       await api('GET', '/api/v1/auth/me');
       hideLogin();
       await refreshAll(true);
-      generatePairing(false, true);
+
     } catch {
       showLogin();
     }
