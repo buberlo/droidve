@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DroidVE</string>
+    <string name="app_subtitle">Rootless Android Node · Install, join, manage from PC</string>
+    <string name="notif_channel_name">DroidVE Node Service</string>
+    <string name="notif_channel_desc">Keeps the DroidVE cluster agent and local Linux guests running</string>
+    <string name="role_section_title">Device Role</string>
+    <string name="role_worker">Worker Node (Recommended)</string>
+    <string name="role_controller_worker">Controller + Worker on this device</string>
+    <string name="role_local_hint">Runs both Controller Web UI and local Worker agent on this device.</string>
+    <string name="discovery_title">LAN Controllers</string>
+    <string name="discovery_scan">Scan LAN</string>
+    <string name="discovery_empty">Tap Scan LAN to discover controllers on UDP :48443</string>
+    <string name="join_section_title">Cluster Join</string>
+    <string name="label_node_name">Node Name</string>
+    <string name="label_controller_url">Controller URL</string>
+    <string name="hint_controller_url">https://192.168.1.10:8443</string>
+    <string name="label_pairing_code">6-Digit Pairing Code</string>
+    <string name="hint_pairing_code">123456</string>
+    <string name="btn_paste_uri">Paste Join URI</string>
+    <string name="btn_scan_qr">Scan QR</string>
+    <string name="chk_auto_boot">Auto-start node after device reboot</string>
+    <string name="btn_join_start">Join Cluster &amp; Start Node</string>
+    <string name="btn_start_local">Start Local Controller + Worker</string>
+    <string name="setup_title">One-Time Setup Checklist</string>
+    <string name="btn_allow_notifications">Allow Notifications</string>
+    <string name="btn_battery_opt">Disable Battery Optimization</string>
+    <string name="charging_note">24/7 Tip: Keep plugged in and enable Bypass Charging or Battery Protect (80% cap) in device settings if available. No root or developer options required.</string>
+    <string name="status_health_title">Node Telemetry</string>
+    <string name="status_guests_title">Guests</string>
+    <string name="status_guests_empty">No guests yet — deploy appliances from the Controller Web UI.</string>
+    <string name="status_logs_title">Agent Log Tail</string>
+    <string name="btn_emergency_stop">Emergency Stop</string>
+    <string name="btn_reconnect">Reconnect</string>
+    <string name="btn_reset_leave">Reset / Leave Cluster</string>
+    <string name="btn_copy_logs">Copy</string>
+    <string name="btn_copy_url">Copy URL</string>
+    <string name="btn_copy_pass">Copy Pass</string>
+    <string name="local_ui_title">Local Controller Web UI</string>
+</resources>
