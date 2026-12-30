@@ -729,7 +729,7 @@
         </div>
         <div id="console-screen" class="console-screen" tabindex="0"></div>
         <form id="console-line-form" class="console-input-bar">
-          <input id="console-line-input" type="text" placeholder="Type directly in terminal above, or enter a line here and press Enter..." autocomplete="off">
+          <input id="console-line-input" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type directly in terminal above, or enter a line here and press Enter..." autocomplete="off">
           <button type="submit" class="btn btn-primary btn-sm">Send Line</button>
         </form>
       </div>
@@ -779,7 +779,7 @@
         badge.textContent = 'Connected';
         badge.className = 'chip chip-ok';
         ws.send(JSON.stringify({ type: 'resize', cols: 120, rows: 32 }));
-        screen.focus();
+        screen.focus({preventScroll: true});
       };
       ws.onmessage = (ev) => {
         if (typeof ev.data === 'string') {
@@ -1156,7 +1156,7 @@
     $('tasks-toggle').onkeydown = e => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('tasks-toggle').click(); }
     };
-    const mobile = matchMedia('(max-width: 760px)');
+    const mobile = matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 820px)');
     mobile.onchange = () => {
       $('tasks-drawer').classList.toggle('collapsed', mobile.matches);
       $('tasks-toggle').setAttribute('aria-expanded', !mobile.matches);

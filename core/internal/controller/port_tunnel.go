@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"log"
@@ -38,6 +39,7 @@ type portTunnel struct {
 // so guest web apps (such as Gitea and llama.cpp) are served cleanly at root "/"
 // without path-prefix breakage, tunneled over the agent's outbound WebSocket http_proxy RPC.
 type PortTunnelManager struct {
+	tlsConfig *tls.Config
 	hub       *Hub
 	bindHost  string
 	portStart int
@@ -69,6 +71,13 @@ func NewPortTunnelManager(hub *Hub, bindHost string, portStart, portEnd int) *Po
 		tunnels:   make(map[tunnelKey]*portTunnel),
 		usedPorts: make(map[int]bool),
 	}
+}
+
+func (m *PortTunnelManager) scheme() string {
+	if m.tlsConfig != nil {
+		return "https"
+	}
+	return "http"
 }
 
 func (m *PortTunnelManager) enabled() bool {
@@ -253,7 +262,7 @@ func (m *PortTunnelManager) ServiceURLs(controllerHost, nodeID string, inst prot
 			key = fmt.Sprintf("%s-%d", key, pm.Guest)
 		}
 		hostPort := net.JoinHostPort(controllerHost, strconv.Itoa(t.localPort))
-		urls[key] = "http://" + hostPort + "/"
+		urls[key] = m.scheme() + "://" + hostPort + "/"
 	}
 	if len(urls) == 0 {
 		return nil
@@ -274,6 +283,9 @@ func (m *PortTunnelManager) openTunnelLocked(k tunnelKey, portName string) error
 	)
 
 	startCandidate := m.nextPort
+	if m.tlsConfig != nil {
+		startCandidate = m.portStart
+	}
 	if startCandidate < m.portStart || startCandidate > m.portEnd {
 		startCandidate = m.portStart
 	}
@@ -318,6 +330,9 @@ func (m *PortTunnelManager) openTunnelLocked(k tunnelKey, portName string) error
 
 	log.Printf("[proxy-port] listening on :%d -> %s/%s (127.0.0.1:%d)", allocPort, k.nodeID, k.instID, k.guestPort)
 	go func() {
+		if m.tlsConfig != nil {
+			ln = tls.NewListener(ln, m.tlsConfig)
+		}
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("[proxy-port] listener :%d stopped: %v", allocPort, err)
 		}
@@ -365,7 +380,7 @@ func (m *PortTunnelManager) newProxyHandler(nodeID, instID string, guestPort int
 		}
 		if r.Host != "" {
 			fwdHeaders["X-Forwarded-Host"] = []string{r.Host}
-			fwdHeaders["X-Forwarded-Proto"] = []string{"http"}
+			fwdHeaders["X-Forwarded-Proto"] = []string{m.scheme()}
 		}
 
 		reqPath := r.URL.Path
@@ -401,9 +416,9 @@ func (m *PortTunnelManager) newProxyHandler(nodeID, instID string, guestPort int
 			for _, v := range vals {
 				if lk == "location" && r.Host != "" {
 					if strings.HasPrefix(v, guestOriginLoopback) {
-						v = "http://" + r.Host + strings.TrimPrefix(v, guestOriginLoopback)
+						v = m.scheme() + "://" + r.Host + strings.TrimPrefix(v, guestOriginLoopback)
 					} else if strings.HasPrefix(v, guestOriginLocalhost) {
-						v = "http://" + r.Host + strings.TrimPrefix(v, guestOriginLocalhost)
+						v = m.scheme() + "://" + r.Host + strings.TrimPrefix(v, guestOriginLocalhost)
 					}
 				}
 				w.Header().Add(k, v)

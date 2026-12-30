@@ -115,6 +115,8 @@ public class MainActivity extends Activity {
         bindViews();
         loadSavedFields();
         wireEvents();
+        findViewById(R.id.open_dashboard).setOnClickListener(v -> openDashboard());
+        if (savedInstanceState == null && !Intent.ACTION_VIEW.equals(getIntent().getAction())) openDashboard();
         handleJoinIntent(getIntent());
         updateModeVisibility();
 
@@ -128,6 +130,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleJoinIntent(intent);
+        if (!Intent.ACTION_VIEW.equals(intent.getAction())) openDashboard();
     }
 
     @Override
@@ -368,7 +371,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void openDashboard() {
+        if (!Prefs.isJoined(this) || !Prefs.isLocalControllerMode(this)) return;
+        if (!DroidVeService.isRunning()) {
+            startForegroundService(new Intent(this, DroidVeService.class).setAction(DroidVeService.ACTION_START));
+        }
+        startActivity(new Intent(this, DashboardActivity.class));
+    }
+
     private void updateModeVisibility() {
+        findViewById(R.id.open_dashboard).setVisibility(
+                Prefs.isJoined(this) && Prefs.isLocalControllerMode(this) ? View.VISIBLE : View.GONE);
         boolean showStatus = Prefs.isJoined(this) || DroidVeService.isRunning();
         viewJoin.setVisibility(showStatus ? View.GONE : View.VISIBLE);
         viewStatus.setVisibility(showStatus ? View.VISIBLE : View.GONE);
@@ -386,7 +399,7 @@ public class MainActivity extends Activity {
                 cardLocalWebUi.setVisibility(View.VISIBLE);
                 String lanUrl = "https://" + NetworkUtils.getPreferredLanIp() + ":8443";
                 tvLocalWebUiUrl.setText(lanUrl);
-                tvLocalWebUiCreds.setText("User: admin   Password: " + Prefs.getOrCreateLocalAdminPassword(this));
+                tvLocalWebUiCreds.setText("User: admin");
             } else {
                 cardLocalWebUi.setVisibility(View.GONE);
             }
@@ -438,6 +451,7 @@ public class MainActivity extends Activity {
 
         updateModeVisibility();
         startPolling();
+        if (localMode) openDashboard();
     }
 
     // --- LAN Discovery ---
@@ -811,7 +825,7 @@ public class MainActivity extends Activity {
             scrollLogs.post(new Runnable() {
                 @Override
                 public void run() {
-                    scrollLogs.fullScroll(View.FOCUS_DOWN);
+                    scrollLogs.scrollTo(0, tvLogs.getHeight());
                 }
             });
         }

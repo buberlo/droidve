@@ -30,6 +30,7 @@ type Config struct {
 	PublicURL      string
 	DiscoveryPort  int
 	ApplianceDir   string
+	ProxyTLS       bool
 	ProxyBind      string
 	ProxyPortStart int
 	ProxyPortEnd   int
@@ -116,6 +117,12 @@ func New(cfg Config) (*Server, error) {
 
 	hub := NewHub(st)
 	tunnels := NewPortTunnelManager(hub, bindHost, cfg.ProxyPortStart, cfg.ProxyPortEnd)
+	if cfg.ProxyTLS {
+		if tlsInfo == nil {
+			return nil, fmt.Errorf("HTTPS guest ports require controller TLS")
+		}
+		tunnels.tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{tlsInfo.ServerCert}}
+	}
 	hub.SetCallbacks(
 		func(nodeID string, hb protocol.HostMetrics) {
 			tunnels.SyncNode(nodeID, hb.Instances)

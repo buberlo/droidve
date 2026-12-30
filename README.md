@@ -105,7 +105,11 @@ Place the resulting `gitea-debian13-arm64.tar.gz`, `llama-cpp-debian13-arm64.tar
 
 ### Optional: Controller + Worker on One Android Device
 
-At first launch on Android, select **Controller + Worker on this device** to run both the control plane and local worker agent directly on the phone/tablet. The Status screen shows the LAN Web UI URL (`https://<device-ip>:8443`) and generated `admin` password.
+At first launch on Android, select **Controller + Worker on this device** to run both the control plane and local worker agent directly on the phone/tablet. The app opens the embedded dashboard and signs in locally using the app-private cluster CA. Anyone with access to the unlocked app has controller privileges. The top strip shows the current LAN URL (`https://<device-ip>:8443`). Tap **Copy URL** to copy it, or **Node settings** to reach the worker controls and copy the generated admin password. The **Dashboard** button returns to the console.
+
+The Android controller starts dedicated guest ports with `--proxy-tls` and uses its own cluster certificate. Use the service URL shown in the guest summary. A browser without the cluster CA may show a certificate warning. Guest applications handle their own login. Only expose them to trusted networks. Direct LAN forwarding is separate and can be disabled by setting the LAN port to 0.
+
+A local controller creates a separate cluster. To switch an existing worker, stop its guests, back up their data, leave the old cluster in node settings, then select the combined role. Start the existing instances from the inventory. Existing controller sessions, tasks and pairing tickets remain with the old controller.
 
 ---
 

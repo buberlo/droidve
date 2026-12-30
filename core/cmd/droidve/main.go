@@ -75,6 +75,7 @@ func runController(ctx context.Context, args []string) error {
 	publicURL := fs.String("public-url", "", "Override advertised controller URL in QR codes and LAN discovery")
 	discoveryPort := fs.Int("discovery-port", discovery.DefaultPort, "UDP LAN discovery port (0 to disable)")
 	applianceDir := fs.String("appliance-dir", os.Getenv("DROIDVE_APPLIANCE_DIR"), "Directory with appliance YAML manifests and .tar.gz/.tar.zst rootfs images (default: <data-dir>/appliances, fallback: ./appliances)")
+	proxyTLS := fs.Bool("proxy-tls", false, "Serve dedicated guest ports over HTTPS")
 	proxyBind := fs.String("proxy-bind", "", "Bind dedicated HTTP guest ports to this address (e.g. 127.0.0.1)")
 	proxyPortStart := fs.Int("proxy-port-start", controller.DefaultProxyPortStart, "Start of dedicated per-guest HTTP proxy port range (0 or negative to disable)")
 	proxyPortEnd := fs.Int("proxy-port-end", controller.DefaultProxyPortEnd, "End of dedicated per-guest HTTP proxy port range")
@@ -90,6 +91,7 @@ func runController(ctx context.Context, args []string) error {
 		PublicURL:      *publicURL,
 		DiscoveryPort:  *discoveryPort,
 		ApplianceDir:   *applianceDir,
+		ProxyTLS:       *proxyTLS,
 		ProxyBind:      *proxyBind,
 		ProxyPortStart: *proxyPortStart,
 		ProxyPortEnd:   *proxyPortEnd,

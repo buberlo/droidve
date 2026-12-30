@@ -791,3 +791,17 @@ dt:nth-child(3):before { background:var(--track); }
   .health { justify-content:stretch; padding:6px 16px; }
   .health div { min-height:29px; }
 }
+@media (pointer:coarse) {
+  .console-screen { height:clamp(110px,calc(100dvh - 297px),410px); }
+  .console-input-bar input { min-width:0; }
+}
+@media (pointer:coarse) and (max-height:720px) and (min-width:951px) {
+  .overview .usage,.overview .health { height:105px; }
+  .overview .ring { width:78px; }
+  .panel-header { padding-block:5px; }
+  .listing .data-table td { padding-block:4px; height:32px; }
+}
+@media (pointer:coarse) and (max-height:420px) {
+  .content-scroll:has(.console-wrap) .view-header { position:static; }
+  .console-wrap { min-width:0; }
+}

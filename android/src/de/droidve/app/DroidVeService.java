@@ -18,10 +18,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,12 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLSession;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
 
 public class DroidVeService extends Service {
     public static final String ACTION_START = "de.droidve.app.action.START";
@@ -228,8 +220,7 @@ public class DroidVeService extends Service {
                 ctrlCmd.add(controllerDir.getAbsolutePath());
                 ctrlCmd.add("--appliance-dir");
                 ctrlCmd.add(appliancesDir.getAbsolutePath());
-                ctrlCmd.add("--admin-password");
-                ctrlCmd.add(adminPass);
+                ctrlCmd.add("--proxy-tls");
 
                 logs.appendSystem("Starting local controller on :8443...");
                 controllerProc = spawnProcess(ctrlCmd, "controller", logs);
@@ -241,13 +232,18 @@ public class DroidVeService extends Service {
 
             controllerUrl = "https://127.0.0.1:8443";
             if (!waitForLocalControllerHealth(8000)) {
-                logs.appendSystem("Warning: local controller health check timed out; continuing...");
+                lastExitMessage = "Local controller did not become ready";
+                logs.appendSystem(lastExitMessage);
+                return;
             }
 
             File agentState = new File(agentDir, "agent_state.json");
             if (!agentState.exists()) {
                 LocalPairingTicket ticket = createLocalPairingTicket(adminPass, logs);
-                if (ticket != null) {
+                if (ticket == null || ticket.fingerprint.isEmpty()) {
+                    lastExitMessage = "Local pairing failed";
+                    return;
+                } else {
                     pairingCode = ticket.code;
                     pairingToken = ticket.token;
                     caFingerprint = ticket.fingerprint;
@@ -281,6 +277,10 @@ public class DroidVeService extends Service {
         if (!pairingToken.isEmpty()) {
             agentCmd.add("--pairing-token");
             agentCmd.add(pairingToken);
+        }
+        if (localController && caFingerprint.isEmpty()) {
+            lastExitMessage = "Missing local CA fingerprint";
+            return;
         }
         if (!caFingerprint.isEmpty()) {
             agentCmd.add("--ca-fingerprint");
@@ -332,6 +332,9 @@ public class DroidVeService extends Service {
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
             Map<String, String> env = pb.environment();
+            if ("controller".equals(tag)) {
+                env.put("DROIDVE_ADMIN_PASSWORD", Prefs.getOrCreateLocalAdminPassword(this));
+            }
             env.put("TMPDIR", tmpDir.getAbsolutePath());
             env.put("HOME", homeDir.getAbsolutePath());
             env.put("XDG_CACHE_HOME", cacheDir.getAbsolutePath());
@@ -500,26 +503,7 @@ public class DroidVeService extends Service {
     }
 
     private HttpsURLConnection openLoopbackHttps(String path) throws Exception {
-        SSLContext sc = SSLContext.getInstance("TLS");
-        TrustManager[] trustLoopback = new TrustManager[]{
-                new X509TrustManager() {
-                    @Override public void checkClientTrusted(X509Certificate[] c, String a) {}
-                    @Override public void checkServerTrusted(X509Certificate[] c, String a) {}
-                    @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
-                }
-        };
-        sc.init(null, trustLoopback, new SecureRandom());
-        HttpsURLConnection conn = (HttpsURLConnection) new URL("https://127.0.0.1:8443" + path).openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.setHostnameVerifier(new HostnameVerifier() {
-            @Override
-            public boolean verify(String hostname, SSLSession session) {
-                return "127.0.0.1".equals(hostname) || "localhost".equals(hostname);
-            }
-        });
-        conn.setConnectTimeout(1500);
-        conn.setReadTimeout(2000);
-        return conn;
+        return LocalDashboard.connect(this, path);
     }
 
     private boolean waitForLocalControllerHealth(long timeoutMs) {
@@ -548,25 +532,9 @@ public class DroidVeService extends Service {
     }
 
     private LocalPairingTicket createLocalPairingTicket(String adminPassword, LogBuffer logs) {
-        HttpsURLConnection loginConn = null;
         HttpsURLConnection pairConn = null;
         try {
-            loginConn = openLoopbackHttps("/api/v1/auth/login");
-            loginConn.setRequestMethod("POST");
-            loginConn.setRequestProperty("Content-Type", "application/json");
-            loginConn.setDoOutput(true);
-            JSONObject loginBody = new JSONObject();
-            loginBody.put("username", "admin");
-            loginBody.put("password", adminPassword);
-            try (OutputStream os = loginConn.getOutputStream()) {
-                os.write(loginBody.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            if (loginConn.getResponseCode() != 200) {
-                logs.appendSystem("Local controller login returned " + loginConn.getResponseCode());
-                return null;
-            }
-            JSONObject loginRes = new JSONObject(StatusClient.readStream(loginConn.getInputStream()));
-            String sessionToken = loginRes.optString("token", "");
+            String sessionToken = LocalDashboard.login(this, adminPassword);
             if (sessionToken.isEmpty()) {
                 return null;
             }
@@ -594,9 +562,6 @@ public class DroidVeService extends Service {
             logs.appendSystem("Local auto-pairing error: " + e.getMessage());
             return null;
         } finally {
-            if (loginConn != null) {
-                loginConn.disconnect();
-            }
             if (pairConn != null) {
                 pairConn.disconnect();
             }
