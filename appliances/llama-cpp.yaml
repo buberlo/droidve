@@ -1,0 +1,48 @@
+apiVersion: droidve/v1
+kind: Appliance
+metadata:
+  name: llama-cpp
+  displayName: llama.cpp Inference Server
+  version: b5000
+  category: Edge Inference
+  description: OpenAI-compatible local LLM inference server for GGUF models on CPU or Vulkan.
+runtime:
+  adapter: linux-pocketlinux
+  arch: arm64
+  base: debian-13
+image:
+  url: "local://llama-cpp-debian13-arm64.tar.gz"
+  local: "llama-cpp-debian13-arm64.tar.gz"
+  sha256: ""
+start:
+  command:
+    - "/opt/llama.cpp/llama-server"
+    - "--host"
+    - "127.0.0.1"
+    - "--port"
+    - "18001"
+    - "--model"
+    - "/models/model.gguf"
+    - "--ctx-size"
+    - "2048"
+  workdir: "/opt/llama.cpp"
+  env:
+    LLAMA_SERVER_PORT: "18001"
+ports:
+  - name: http
+    guest: 18001
+    lan: 8080
+volumes:
+  - name: models
+    path: /models
+healthcheck:
+  http: "http://127.0.0.1:18001/health"
+  intervalSeconds: 30
+resources:
+  memoryTargetMiB: 2048
+requirements:
+  minRamMiB: 4096
+  headless: true
+license:
+  image: "MIT (llama.cpp) + Debian DFSG"
+  notes: "GGUF model weights are managed separately by the user and mounted at /models."

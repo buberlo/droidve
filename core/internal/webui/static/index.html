@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DroidVE — Virtual Environment</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Login Overlay -->
+  <div id="login-overlay" class="overlay hidden">
+    <div class="login-card">
+      <div class="login-brand">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="6" fill="#e57000"/>
+          <path d="M9 11l7 5-7 5M17 21h6" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <div>
+          <h1>DroidVE</h1>
+          <p>Rootless Android Virtual Environment</p>
+        </div>
+      </div>
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-user">Username</label>
+          <input id="login-user" type="text" value="admin" autocomplete="username" required>
+        </div>
+        <div class="form-group">
+          <label for="login-pass">Password</label>
+          <input id="login-pass" type="password" placeholder="Enter controller admin password" autocomplete="current-password" required>
+        </div>
+        <div id="login-error" class="alert-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Application Shell -->
+  <div id="app" class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand" id="brand-home" title="Datacenter Overview">
+          <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
+            <rect x="2" y="2" width="28" height="28" rx="6" fill="#e57000"/>
+            <path d="M9 11l7 5-7 5M17 21h6" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          </svg>
+          <span class="brand-name">DroidVE</span>
+          <span class="brand-sub" id="cluster-version">MVP</span>
+        </div>
+        <span class="status-pill" id="cluster-status-pill">Connecting...</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-create-guest" class="btn btn-primary">+ Create Guest</button>
+        <button id="btn-add-node" class="btn btn-secondary">+ Add Node (QR)</button>
+        <button id="btn-theme" class="btn btn-ghost" title="Toggle Dark/Light Theme">Theme</button>
+        <button id="btn-logout" class="btn btn-ghost">Logout</button>
+      </div>
+    </header>
+
+    <!-- Main Body: Tree Sidebar + Content Area -->
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <span>Server View</span>
+          <button id="btn-refresh" class="btn-icon" title="Refresh cluster state">&#x21bb;</button>
+        </div>
+        <div id="resource-tree" class="tree-container"></div>
+      </aside>
+
+      <main class="main-panel">
+        <div id="main-content" class="content-scroll"></div>
+      </main>
+    </div>
+
+    <!-- Bottom Collapsible Tasks Drawer (Proxmox VE style) -->
+    <section id="tasks-drawer" class="tasks-drawer collapsed">
+      <div id="tasks-toggle" class="tasks-header">
+        <div class="tasks-title">
+          <span class="chevron" id="tasks-chevron">&#9650;</span>
+          <span>Tasks</span>
+          <span class="tasks-summary" id="tasks-summary">No recent tasks</span>
+        </div>
+        <div class="tasks-meta" id="tasks-count">0</div>
+      </div>
+      <div class="tasks-body">
+        <table class="data-table compact">
+          <thead>
+            <tr>
+              <th>Start Time</th>
+              <th>Node</th>
+              <th>Guest</th>
+              <th>Action</th>
+              <th>User</th>
+              <th>Status</th>
+              <th>Duration</th>
+              <th>Message</th>
+            </tr>
+          </thead>
+          <tbody id="tasks-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Create Guest Modal -->
+  <div id="modal-create-guest" class="modal-backdrop hidden">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Create Guest System</h3>
+        <button class="btn-icon modal-close" data-close="modal-create-guest">&times;</button>
+      </div>
+      <form id="form-create-guest" class="modal-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="cg-node">Target Node</label>
+            <select id="cg-node" required></select>
+          </div>
+          <div class="form-group">
+            <label for="cg-appliance">Appliance Template</label>
+            <select id="cg-appliance">
+              <option value="">Custom Guest</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="cg-name">Guest Name</label>
+            <input id="cg-name" type="text" placeholder="e.g. gitea-01" required>
+          </div>
+          <div class="form-group">
+            <label for="cg-adapter">Runtime Adapter</label>
+            <select id="cg-adapter">
+              <option value="linux-pocketlinux">linux-pocketlinux (Userspace Kernel)</option>
+              <option value="host-exec">host-exec (Direct Host Fallback)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="cg-command">Start Command (space-separated)</label>
+          <input id="cg-command" type="text" placeholder="/bin/sh -i">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="cg-rootfs">Rootfs Source (optional local path or tarball)</label>
+            <input id="cg-rootfs" type="text" placeholder="debian13-minimal-arm64.tar.gz">
+          </div>
+          <div class="form-group">
+            <label for="cg-mem">Memory Target (MiB)</label>
+            <input id="cg-mem" type="number" value="512" min="64" step="64">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="cg-guest-port">Guest Loopback Port (optional)</label>
+            <input id="cg-guest-port" type="number" placeholder="e.g. 13001">
+          </div>
+          <div class="form-group">
+            <label for="cg-lan-port">LAN Forward Port (optional)</label>
+            <input id="cg-lan-port" type="number" placeholder="e.g. 3000">
+          </div>
+        </div>
+        <div class="form-group checkbox-row">
+          <label><input id="cg-start" type="checkbox" checked> Start guest immediately after creation</label>
+        </div>
+        <div id="cg-error" class="alert-error hidden"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary modal-close" data-close="modal-create-guest">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Guest</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Node (QR) Modal -->
+  <div id="modal-pairing" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-wide">
+      <div class="modal-header">
+        <h3>Add Node to Cluster</h3>
+        <button class="btn-icon modal-close" data-close="modal-pairing">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-pairing-body">
+        <p class="muted">Generating pairing ticket...</p>
+      </div>
+      <div class="modal-footer">
+        <label class="checkbox-inline">
+          <input id="pairing-require-approval" type="checkbox"> Require manual admin approval
+        </label>
+        <div class="spacer"></div>
+        <button type="button" id="btn-regen-pairing" class="btn btn-secondary">Regenerate Code</button>
+        <button type="button" class="btn btn-primary modal-close" data-close="modal-pairing">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

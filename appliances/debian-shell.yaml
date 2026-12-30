@@ -1,0 +1,35 @@
+apiVersion: droidve/v1
+kind: Appliance
+metadata:
+  name: debian-shell
+  displayName: Debian 13 Shell
+  version: "13.0"
+  category: System
+  description: Minimal headless Debian 13 userspace Linux guest with interactive PTY shell.
+runtime:
+  adapter: linux-pocketlinux
+  arch: arm64
+  base: debian-13
+image:
+  url: "local://debian13-minimal-arm64.tar.gz"
+  local: "debian13-minimal-arm64.tar.gz"
+  sha256: ""
+start:
+  command: ["/bin/sh", "-i"]
+  workdir: "/root"
+  env:
+    TERM: "xterm-256color"
+    PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    HOME: "/root"
+ports: []
+volumes:
+  - name: home
+    path: /root
+resources:
+  memoryTargetMiB: 256
+requirements:
+  minRamMiB: 1024
+  headless: true
+license:
+  image: "Debian DFSG"
+  notes: "Minimal headless Debian 13 root filesystem for interactive console and testing."

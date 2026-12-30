@@ -1,0 +1,42 @@
+apiVersion: droidve/v1
+kind: Appliance
+metadata:
+  name: gitea
+  displayName: Gitea Git Server
+  version: 1.23.6
+  category: Personal Cloud
+  description: Lightweight self-hosted Git service with web UI, pull requests, and CI hooks.
+runtime:
+  adapter: linux-pocketlinux
+  arch: arm64
+  base: debian-13
+image:
+  url: "local://gitea-debian13-arm64.tar.gz"
+  local: "gitea-debian13-arm64.tar.gz"
+  sha256: ""
+start:
+  command: ["/opt/gitea/gitea", "web"]
+  workdir: "/var/lib/gitea"
+  env:
+    GITEA__server__HTTP_ADDR: "127.0.0.1"
+    GITEA__server__HTTP_PORT: "13001"
+    GITEA_WORK_DIR: "/var/lib/gitea"
+    HOME: "/var/lib/gitea"
+ports:
+  - name: http
+    guest: 13001
+    lan: 3000
+volumes:
+  - name: data
+    path: /var/lib/gitea
+healthcheck:
+  http: "http://127.0.0.1:13001/api/healthz"
+  intervalSeconds: 30
+resources:
+  memoryTargetMiB: 768
+requirements:
+  minRamMiB: 2048
+  headless: true
+license:
+  image: "MIT (Gitea) + Debian DFSG"
+  notes: "Gitea is licensed under MIT. Built into a headless Debian 13 rootfs via scripts/build_appliances.sh."

@@ -1,0 +1,269 @@
+package protocol
+
+import (
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// ApplianceManifest follows the droidve/v1 Appliance format from docs/konzept.md.
+type ApplianceManifest struct {
+	APIVersion   string                `json:"apiVersion" yaml:"apiVersion"`
+	Kind         string                `json:"kind" yaml:"kind"`
+	Metadata     ApplianceMetadata     `json:"metadata" yaml:"metadata"`
+	Runtime      ApplianceRuntime      `json:"runtime" yaml:"runtime"`
+	Image        ApplianceImage        `json:"image" yaml:"image"`
+	Start        ApplianceStart        `json:"start" yaml:"start"`
+	Ports        []PortMapping         `json:"ports" yaml:"ports"`
+	Volumes      []VolumeSpec          `json:"volumes" yaml:"volumes"`
+	Healthcheck  *ApplianceHealthcheck `json:"healthcheck,omitempty" yaml:"healthcheck,omitempty"`
+	Resources    ApplianceResources    `json:"resources" yaml:"resources"`
+	Requirements ApplianceRequirements `json:"requirements" yaml:"requirements"`
+	License      ApplianceLicense      `json:"license" yaml:"license"`
+}
+
+type ApplianceMetadata struct {
+	Name        string `json:"name" yaml:"name"`
+	DisplayName string `json:"displayName,omitempty" yaml:"displayName,omitempty"`
+	Version     string `json:"version" yaml:"version"`
+	Category    string `json:"category,omitempty" yaml:"category,omitempty"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+}
+
+type ApplianceRuntime struct {
+	Adapter string `json:"adapter" yaml:"adapter"`
+	Arch    string `json:"arch" yaml:"arch"`
+	Base    string `json:"base" yaml:"base"`
+}
+
+type ApplianceImage struct {
+	URL    string `json:"url" yaml:"url"`
+	SHA256 string `json:"sha256,omitempty" yaml:"sha256,omitempty"`
+	Local  string `json:"local,omitempty" yaml:"local,omitempty"`
+}
+
+type ApplianceStart struct {
+	Command []string          `json:"command" yaml:"command"`
+	Env     map[string]string `json:"env,omitempty" yaml:"env,omitempty"`
+	WorkDir string            `json:"workdir,omitempty" yaml:"workdir,omitempty"`
+}
+
+type ApplianceHealthcheck struct {
+	HTTP            string `json:"http,omitempty" yaml:"http,omitempty"`
+	IntervalSeconds int    `json:"intervalSeconds,omitempty" yaml:"intervalSeconds,omitempty"`
+}
+
+type ApplianceResources struct {
+	MemoryTargetMiB int `json:"memoryTargetMiB" yaml:"memoryTargetMiB"`
+}
+
+type ApplianceRequirements struct {
+	MinRAMMiB int  `json:"minRamMiB" yaml:"minRamMiB"`
+	Headless  bool `json:"headless" yaml:"headless"`
+}
+
+type ApplianceLicense struct {
+	Image string `json:"image" yaml:"image"`
+	Notes string `json:"notes,omitempty" yaml:"notes,omitempty"`
+}
+
+// BuiltinAppliances returns the default catalog shipped inside the controller binary.
+func BuiltinAppliances() []ApplianceManifest {
+	return []ApplianceManifest{
+		{
+			APIVersion: "droidve/v1",
+			Kind:       "Appliance",
+			Metadata: ApplianceMetadata{
+				Name:        "gitea",
+				DisplayName: "Gitea Git Server",
+				Version:     "1.23.6",
+				Category:    "Personal Cloud",
+				Description: "Lightweight self-hosted Git service with web UI, pull requests, and CI hooks.",
+			},
+			Runtime: ApplianceRuntime{
+				Adapter: "linux-pocketlinux",
+				Arch:    "arm64",
+				Base:    "debian-13",
+			},
+			Image: ApplianceImage{
+				URL:   "local://gitea-debian13-arm64.tar.gz",
+				Local: "gitea-debian13-arm64.tar.gz",
+			},
+			Start: ApplianceStart{
+				Command: []string{"/opt/gitea/gitea", "web"},
+				Env: map[string]string{
+					"GITEA__server__HTTP_ADDR": "127.0.0.1",
+					"GITEA__server__HTTP_PORT": "13001",
+					"GITEA_WORK_DIR":           "/var/lib/gitea",
+					"HOME":                     "/var/lib/gitea",
+				},
+				WorkDir: "/var/lib/gitea",
+			},
+			Ports: []PortMapping{
+				{Name: "http", Guest: 13001, LAN: 3000},
+			},
+			Volumes: []VolumeSpec{
+				{Name: "data", Path: "/var/lib/gitea"},
+			},
+			Healthcheck: &ApplianceHealthcheck{
+				HTTP:            "http://127.0.0.1:13001/api/healthz",
+				IntervalSeconds: 30,
+			},
+			Resources: ApplianceResources{
+				MemoryTargetMiB: 768,
+			},
+			Requirements: ApplianceRequirements{
+				MinRAMMiB: 2048,
+				Headless:  true,
+			},
+			License: ApplianceLicense{
+				Image: "MIT (Gitea) + Debian DFSG",
+				Notes: "Gitea is licensed under MIT; base rootfs uses Debian 13.",
+			},
+		},
+		{
+			APIVersion: "droidve/v1",
+			Kind:       "Appliance",
+			Metadata: ApplianceMetadata{
+				Name:        "llama-cpp",
+				DisplayName: "llama.cpp Inference Server",
+				Version:     "b5000",
+				Category:    "Edge Inference",
+				Description: "OpenAI-compatible local LLM inference server running GGUF models on CPU or Vulkan.",
+			},
+			Runtime: ApplianceRuntime{
+				Adapter: "linux-pocketlinux",
+				Arch:    "arm64",
+				Base:    "debian-13",
+			},
+			Image: ApplianceImage{
+				URL:   "local://llama-cpp-debian13-arm64.tar.gz",
+				Local: "llama-cpp-debian13-arm64.tar.gz",
+			},
+			Start: ApplianceStart{
+				Command: []string{
+					"/opt/llama.cpp/llama-server",
+					"--host", "127.0.0.1",
+					"--port", "18001",
+					"--model", "/models/model.gguf",
+					"--ctx-size", "2048",
+				},
+				Env: map[string]string{
+					"LLAMA_SERVER_PORT": "18001",
+				},
+				WorkDir: "/opt/llama.cpp",
+			},
+			Ports: []PortMapping{
+				{Name: "http", Guest: 18001, LAN: 8080},
+			},
+			Volumes: []VolumeSpec{
+				{Name: "models", Path: "/models"},
+			},
+			Healthcheck: &ApplianceHealthcheck{
+				HTTP:            "http://127.0.0.1:18001/health",
+				IntervalSeconds: 30,
+			},
+			Resources: ApplianceResources{
+				MemoryTargetMiB: 2048,
+			},
+			Requirements: ApplianceRequirements{
+				MinRAMMiB: 4096,
+				Headless:  true,
+			},
+			License: ApplianceLicense{
+				Image: "MIT (llama.cpp) + Debian DFSG",
+				Notes: "GGUF model weights are provided separately by the user.",
+			},
+		},
+		{
+			APIVersion: "droidve/v1",
+			Kind:       "Appliance",
+			Metadata: ApplianceMetadata{
+				Name:        "debian-shell",
+				DisplayName: "Debian 13 Shell",
+				Version:     "13.0",
+				Category:    "System",
+				Description: "Minimal headless Debian 13 userspace Linux guest with interactive PTY shell.",
+			},
+			Runtime: ApplianceRuntime{
+				Adapter: "linux-pocketlinux",
+				Arch:    "arm64",
+				Base:    "debian-13",
+			},
+			Image: ApplianceImage{
+				URL:   "local://debian13-minimal-arm64.tar.gz",
+				Local: "debian13-minimal-arm64.tar.gz",
+			},
+			Start: ApplianceStart{
+				Command: []string{"/bin/sh", "-i"},
+				Env: map[string]string{
+					"TERM": "xterm-256color",
+					"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+					"HOME": "/root",
+				},
+				WorkDir: "/root",
+			},
+			Ports: []PortMapping{},
+			Volumes: []VolumeSpec{
+				{Name: "home", Path: "/root"},
+			},
+			Resources: ApplianceResources{
+				MemoryTargetMiB: 256,
+			},
+			Requirements: ApplianceRequirements{
+				MinRAMMiB: 1024,
+				Headless:  true,
+			},
+			License: ApplianceLicense{
+				Image: "Debian DFSG",
+				Notes: "Minimal headless Debian 13 root filesystem.",
+			},
+		},
+	}
+}
+
+// LoadAppliances merges built-in appliances with any YAML manifests found in dir.
+func LoadAppliances(dir string) []ApplianceManifest {
+	byName := make(map[string]ApplianceManifest)
+	for _, a := range BuiltinAppliances() {
+		byName[a.Metadata.Name] = a
+	}
+
+	if dir != "" {
+		entries, err := os.ReadDir(dir)
+		if err == nil {
+			for _, e := range entries {
+				if e.IsDir() {
+					continue
+				}
+				lower := strings.ToLower(e.Name())
+				if !strings.HasSuffix(lower, ".yaml") && !strings.HasSuffix(lower, ".yml") {
+					continue
+				}
+				raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+				if err != nil {
+					continue
+				}
+				var m ApplianceManifest
+				if err := yaml.Unmarshal(raw, &m); err != nil {
+					continue
+				}
+				if m.Metadata.Name != "" {
+					byName[m.Metadata.Name] = m
+				}
+			}
+		}
+	}
+
+	out := make([]ApplianceManifest, 0, len(byName))
+	for _, a := range byName {
+		out = append(out, a)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Metadata.Name < out[j].Metadata.Name
+	})
+	return out
+}
