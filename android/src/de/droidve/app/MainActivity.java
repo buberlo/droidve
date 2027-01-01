@@ -36,6 +36,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int REQ_POST_NOTIFICATIONS = 1001;
+    private ServerRecovery recovery;
     private static final int REQ_SCAN_QR = 1002;
     private static final long POLL_INTERVAL_MS = 2000L;
 
@@ -63,6 +64,10 @@ public class MainActivity extends Activity {
     private Button btnScanQr;
     private TextView tvTlsInfo;
     private CheckBox chkAutoBoot;
+    private AlertDialog setupDialog;
+    private EditText setupName;
+    private CheckBox setupBoot;
+    private Button setupNotifications, setupBattery;
     private Button btnJoinStart;
     private Button btnAllowNotifications;
     private TextView tvNotifState;
@@ -113,15 +118,24 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         bindViews();
+        ServerRecovery.cleanAbandonedWork(this);
+        recovery = new ServerRecovery(this);
+        boolean resumed = recovery.resumePending();
         loadSavedFields();
         wireEvents();
+        findViewById(R.id.server_recovery).setOnClickListener(v -> recovery.open());
         findViewById(R.id.open_dashboard).setOnClickListener(v -> openDashboard());
+        if (resumed || ServerRecovery.pending(this).exists()) return;
         if (savedInstanceState == null && !Intent.ACTION_VIEW.equals(getIntent().getAction())) openDashboard();
         handleJoinIntent(getIntent());
         updateModeVisibility();
 
-        if (!Prefs.isJoined(this) && !DroidVeService.isRunning() && !Prefs.isLocalControllerMode(this)) {
-            startLanScan();
+        if (!Prefs.isJoined(this) && !DroidVeService.isRunning()
+                && !Intent.ACTION_VIEW.equals(getIntent().getAction()) && Prefs.getControllerUrl(this).isEmpty()) {
+            rbControllerWorker.setChecked(true);
+            if (savedInstanceState == null || savedInstanceState.getBoolean("setupOpen")) {
+                showFirstRun(savedInstanceState);
+            }
         }
     }
 
@@ -130,7 +144,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleJoinIntent(intent);
-        if (!Intent.ACTION_VIEW.equals(intent.getAction())) openDashboard();
+        if (!intent.getBooleanExtra("showNode",false) && !Intent.ACTION_VIEW.equals(intent.getAction())) openDashboard();
     }
 
     @Override
@@ -150,7 +164,19 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        if (setupDialog != null && setupDialog.isShowing()) {
+            state.putBoolean("setupOpen", true);
+            state.putString("setupName", setupName.getText().toString());
+            state.putBoolean("setupBoot", setupBoot.isChecked());
+        }
+        super.onSaveInstanceState(state);
+    }
+
+    @Override
     protected void onDestroy() {
+        if (recovery != null) recovery.closeReview();
+        if (setupDialog != null) setupDialog.dismiss();
         stopPolling();
         bgExec.shutdownNow();
         super.onDestroy();
@@ -371,12 +397,68 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void addSetupText(LinearLayout form, String message, int pad) {
+        TextView text = new TextView(this);
+        text.setText(message);
+        text.setTextSize(15);
+        text.setPadding(0, pad / 2, 0, pad / 4);
+        form.addView(text);
+    }
+
+    private void showFirstRun(Bundle state) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(22 * getResources().getDisplayMetrics().density);
+        form.setPadding(pad, pad / 2, pad, 0);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(form);
+        addSetupText(form, "This device will manage and run your apps. The HTTPS dashboard is available on your local network. Remote access starts off.", pad);
+        EditText name = setupName = new EditText(this);
+        name.setHint("Server name");
+        name.setSingleLine(true);
+        name.setText(state == null ? etNodeName.getText() : state.getString("setupName"));
+        name.setContentDescription("Server name");
+        name.setSelectAllOnFocus(true);
+        form.addView(name);
+        String free = android.text.format.Formatter.formatFileSize(this, getFilesDir().getUsableSpace());
+        addSetupText(form, "Internal storage · " + free + " free", pad);
+        addSetupText(form, "On another device, sign in as admin. Find your generated password under Host → Node settings → Copy Pass.", pad);
+        CheckBox boot = setupBoot = new CheckBox(this);
+        boot.setText("Start DroidVE when Android starts");
+        boot.setChecked(state == null ? chkAutoBoot.isChecked() : state.getBoolean("setupBoot"));
+        form.addView(boot);
+        addSetupText(form, "Optional Android settings help you monitor the server and keep it running in the background.", pad);
+        setupNotifications = new Button(this);
+        setupNotifications.setAllCaps(false);
+        setupNotifications.setOnClickListener(v -> requestNotificationPermission());
+        form.addView(setupNotifications);
+        setupBattery = new Button(this);
+        setupBattery.setAllCaps(false);
+        setupBattery.setOnClickListener(v -> requestIgnoreBatteryOptimizations());
+        form.addView(setupBattery);
+        updateChecklistBadges();
+        setupDialog = new AlertDialog.Builder(this).setTitle("Set up your home server")
+                .setView(scroll)
+                .setPositiveButton("Start server", (d, w) -> {
+                    etNodeName.setText(name.getText());
+                    chkAutoBoot.setChecked(boot.isChecked());
+                    rbControllerWorker.setChecked(true);
+                    onJoinOrStartClicked();
+                })
+                .setNeutralButton("Restore", (d, w) -> recovery.open())
+                .setNegativeButton("Join a server", (d, w) -> {
+                    rbWorker.setChecked(true);
+                    startLanScan();
+                }).show();
+    }
+
     private void openDashboard() {
+        if (ServerRecovery.busy.get() || ServerRecovery.pending(this).exists()) return;
         if (!Prefs.isJoined(this) || !Prefs.isLocalControllerMode(this)) return;
         if (!DroidVeService.isRunning()) {
             startForegroundService(new Intent(this, DroidVeService.class).setAction(DroidVeService.ACTION_START));
         }
-        startActivity(new Intent(this, DashboardActivity.class));
+        startActivity(new Intent(this, DashboardActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
 
     private void updateModeVisibility() {
@@ -407,6 +489,7 @@ public class MainActivity extends Activity {
     }
 
     private void onJoinOrStartClicked() {
+        if (ServerRecovery.busy.get() || ServerRecovery.pending(this).exists()) return;
         String nodeName = etNodeName.getText().toString().trim();
         if (nodeName.isEmpty()) {
             nodeName = (Build.MODEL != null && !Build.MODEL.trim().isEmpty()) ? Build.MODEL.trim() : "android-node";
@@ -599,6 +682,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (recovery != null && recovery.result(requestCode, resultCode, data)) return;
         if (requestCode == REQ_SCAN_QR && resultCode == RESULT_OK && data != null) {
             String contents = data.getStringExtra("SCAN_RESULT");
             if (contents != null && applyJoinUri(contents)) {
@@ -658,6 +742,12 @@ public class MainActivity extends Activity {
 
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         boolean batteryExempt = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        if (setupNotifications != null) {
+            setupNotifications.setText(notifGranted ? "Notifications allowed" : "Allow notifications");
+            setupNotifications.setEnabled(!notifGranted);
+            setupBattery.setText(batteryExempt ? "Battery optimization disabled" : "Allow background activity");
+            setupBattery.setEnabled(!batteryExempt);
+        }
         tvBatteryOptState.setText(batteryExempt ? "Exempt" : "Recommended");
         tvBatteryOptState.setTextColor(getColor(batteryExempt ? R.color.status_green : R.color.status_amber));
     }
@@ -686,10 +776,20 @@ public class MainActivity extends Activity {
                 final String logs = DroidVeService.getLogSnapshot(MainActivity.this);
                 final boolean svcRunning = DroidVeService.isRunning();
                 final String exitMsg = DroidVeService.getLastExitMessage();
+                final String fingerprint = svcRunning && Prefs.isLocalControllerMode(MainActivity.this)
+                        ? LocalDashboard.serverFingerprint(MainActivity.this) : "";
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
                         renderStatus(status, logs, svcRunning, exitMsg);
+                        if (Prefs.isLocalControllerMode(MainActivity.this)) {
+                            String details = fingerprint.isEmpty()
+                                    ? "User: admin\nDashboard certificate unavailable"
+                                    : "User: admin\nDashboard certificate · SHA-256\n" + fingerprint;
+                            if (!details.contentEquals(tvLocalWebUiCreds.getText())) {
+                                tvLocalWebUiCreds.setText(details);
+                            }
+                        }
                     }
                 });
             }

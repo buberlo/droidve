@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"github.com/buberlo/droidve/internal/serverbackup"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -13,9 +18,10 @@ import (
 	"github.com/buberlo/droidve/internal/agent"
 	"github.com/buberlo/droidve/internal/controller"
 	"github.com/buberlo/droidve/internal/discovery"
+	"github.com/buberlo/droidve/internal/guestfiles"
 )
 
-var version = "0.1.2-mvp"
+var version = "0.9.11-dev"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
@@ -33,6 +39,52 @@ func main() {
 
 	var err error
 	switch sub {
+	case "server-backup", "server-restore":
+		fs := flag.NewFlagSet(sub, flag.ExitOnError)
+		dir := fs.String("home", "", "Offline Android app data directory, or new empty target path")
+		archive := fs.String("archive", "", "Encrypted server backup file or - for streaming with one line of JSON settings")
+		inventory := fs.Bool("inventory", false, "Return verified inventory after streaming restore")
+		limit := fs.Int64("budget", 16<<30, "Maximum expanded size including headers")
+		fs.Parse(args)
+		var c serverbackup.Settings
+		if *dir == "" || *archive == "" {
+			err = fmt.Errorf("provide --home and --archive")
+			break
+		}
+		if *archive == "-" {
+			// Preserve any archive bytes prefetched together with the settings line.
+			reader := bufio.NewReaderSize(os.Stdin, 65537)
+			line, readErr := reader.ReadSlice('\n')
+			if readErr != nil || json.Unmarshal(line, &c) != nil {
+				err = fmt.Errorf("invalid recovery settings line")
+				break
+			}
+			if sub == "server-backup" {
+				err = serverbackup.ExportTo(*dir, os.Stdout, version, c)
+			} else {
+				var result serverbackup.Inventory
+				result, err = serverbackup.RestoreFrom(reader, *dir, c, *limit)
+				if err == nil && *inventory {
+					err = json.NewEncoder(os.Stdout).Encode(result)
+				}
+			}
+			break
+		}
+		if json.NewDecoder(io.LimitReader(os.Stdin, 65536)).Decode(&c) != nil {
+			err = fmt.Errorf("invalid recovery settings")
+			break
+		}
+		if sub == "server-backup" {
+			err = serverbackup.Export(*dir, *archive, version, c)
+		} else {
+			var result serverbackup.Inventory
+			result, err = serverbackup.Restore(*archive, *dir, c, *limit)
+			if err == nil {
+				err = json.NewEncoder(os.Stdout).Encode(result)
+			}
+		}
+	case "usb-exchange":
+		err = guestfiles.Exchange(".", args, os.Stdin, os.Stdout)
 	case "controller":
 		err = runController(ctx, args)
 	case "agent":
@@ -49,6 +101,21 @@ func main() {
 		os.Exit(2)
 	}
 
+	// Android reads only this status, never diagnostic text or archive data.
+
+	var changed serverbackup.SourceChange
+	if sub == "server-backup" && errors.As(err, &changed) {
+		log.Print("Removable backup source changed or unavailable")
+		os.Exit(75)
+	}
+	if sub == "server-restore" && errors.Is(err, serverbackup.ErrIncompatibleSettings) {
+		log.Print(err)
+		os.Exit(74)
+	}
+	if sub == "server-restore" && (errors.Is(err, serverbackup.ErrRestoreBudget) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)) {
+		log.Print("Insufficient restore space")
+		os.Exit(73)
+	}
 	if err != nil {
 		log.Fatalf("[droidve] fatal: %v", err)
 	}
@@ -60,6 +127,8 @@ func usage() {
 Usage:
   droidve controller [flags]   Run central control plane + Proxmox-style Web UI
   droidve agent [flags]        Run worker node agent (outbound WebSocket to controller)
+  droidve server-backup        Encrypt a stopped server directory
+  droidve server-restore       Restore into a new directory
   droidve version              Print version
 
 Run 'droidve <subcommand> --help' for subcommand flags.

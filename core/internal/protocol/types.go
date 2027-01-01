@@ -26,14 +26,17 @@ const (
 	CapGPUVulkan        = "GPU_VULKAN"
 	CapSnapshotFS       = "SNAPSHOT_FS"
 	CapGuestExec        = "GUEST_EXEC"
+	CapPhotoStack       = "PHOTO_STACK"
+	CapGiteaOwner       = "GITEA_OWNER_SETUP"
 	CapPortMapping      = "PORT_MAPPING"
 )
 
 // PortMapping maps a guest loopback port to an optional LAN port.
 type PortMapping struct {
-	Name  string `json:"name" yaml:"name"`
-	Guest int    `json:"guest" yaml:"guest"`
-	LAN   int    `json:"lan,omitempty" yaml:"lan,omitempty"`
+	Protocol string `json:"protocol,omitempty" yaml:"protocol,omitempty"`
+	Name     string `json:"name" yaml:"name"`
+	Guest    int    `json:"guest" yaml:"guest"`
+	LAN      int    `json:"lan,omitempty" yaml:"lan,omitempty"`
 }
 
 // VolumeSpec describes a persistent volume path inside a guest.
@@ -44,6 +47,11 @@ type VolumeSpec struct {
 
 // InstanceSpec defines how to create and run a guest instance.
 type InstanceSpec struct {
+	ModelID string `json:"model_id,omitempty"`
+	// Restored Immich copies must not follow a port reused by another guest.
+	PostgresID      string            `json:"postgres_id,omitempty"`
+	RedisID         string            `json:"redis_id,omitempty"`
+	AutoUpdate      bool              `json:"auto_update,omitempty"`
 	ID              string            `json:"id"`
 	Name            string            `json:"name"`
 	Appliance       string            `json:"appliance,omitempty"`
@@ -62,8 +70,37 @@ type InstanceSpec struct {
 	CreatedAt       time.Time         `json:"created_at"`
 }
 
+// InstallProgress describes the current compressed registry layer.
+type InstallProgress struct {
+	Stage     string `json:"stage,omitempty"`
+	Package   string `json:"package,omitempty"`
+	Layer     int    `json:"layer"`
+	Layers    int    `json:"layers"`
+	Received  int64  `json:"received"`
+	Size      int64  `json:"size"`
+	Unpacking bool   `json:"unpacking"`
+}
+
+type PatchProgress struct {
+	Phase    string `json:"phase"`
+	Received int64  `json:"received"`
+	Size     int64  `json:"size"`
+}
+
 // InstanceInfo is the runtime view of an instance reported by an agent.
 type InstanceInfo struct {
+	PostgresID      string            `json:"postgres_id,omitempty"`
+	RedisID         string            `json:"redis_id,omitempty"`
+	ModelID         string            `json:"model_id,omitempty"`
+	UpdateNotice    string            `json:"update_notice,omitempty"`
+	Patch           *PatchProgress    `json:"patch,omitempty"`
+	CPUPercent      *float64          `json:"cpu_percent,omitempty"`
+	SettingsBlocked bool              `json:"settings_blocked,omitempty"`
+	DNSForwarding   string            `json:"dns_forwarding,omitempty"`
+	Installation    *InstallProgress  `json:"installation,omitempty"`
+	AutoUpdate      bool              `json:"auto_update,omitempty"`
+	AutoStart       bool              `json:"auto_start,omitempty"`
+	ServiceCheck    *ServiceCheck     `json:"service_check,omitempty"`
 	ID              string            `json:"id"`
 	NodeID          string            `json:"node_id,omitempty"`
 	Name            string            `json:"name"`
@@ -111,6 +148,7 @@ type HostMetrics struct {
 	OS             string         `json:"os"`
 	Arch           string         `json:"arch"`
 	AndroidVersion string         `json:"android_version,omitempty"`
+	AndroidModel   string         `json:"android_model,omitempty"`
 	PageSize       int            `json:"page_size,omitempty"`
 	LANIP          string         `json:"lan_ip,omitempty"`
 	RAMTotalMB     int            `json:"ram_total_mb"`
@@ -137,6 +175,7 @@ type NodeRecord struct {
 	OS             string         `json:"os,omitempty"`
 	Arch           string         `json:"arch,omitempty"`
 	AndroidVersion string         `json:"android_version,omitempty"`
+	AndroidModel   string         `json:"android_model,omitempty"`
 	PageSize       int            `json:"page_size,omitempty"`
 	LANIP          string         `json:"lan_ip,omitempty"`
 	RAMTotalMB     int            `json:"ram_total_mb"`
@@ -189,6 +228,7 @@ type JoinRequest struct {
 	OS             string `json:"os,omitempty"`
 	Arch           string `json:"arch,omitempty"`
 	AndroidVersion string `json:"android_version,omitempty"`
+	AndroidModel   string `json:"android_model,omitempty"`
 }
 
 // JoinResponse is returned to a node agent on successful registration.
@@ -310,4 +350,10 @@ type DiscoveryAnnouncement struct {
 	ControllerURL string `json:"controller_url"`
 	Fingerprint   string `json:"fingerprint"`
 	Version       string `json:"version"`
+}
+
+type ServiceCheck struct {
+	Summary    string    `json:"summary"`
+	Responding bool      `json:"responding"`
+	Time       time.Time `json:"time"`
 }

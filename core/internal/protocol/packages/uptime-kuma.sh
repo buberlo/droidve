@@ -1,0 +1,4 @@
+export UPTIME_KUMA_DB_TYPE=sqlite UPTIME_KUMA_DISABLE_FRAME_SAMEORIGIN=true
+cd /app
+export UPTIME_KUMA_HOST=127.0.0.1 UPTIME_KUMA_PORT="$DVE_HTTP_PORT" DATA_DIR="$HOME/" NODE_ENV=production
+exec node server/server.js

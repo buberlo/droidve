@@ -1,0 +1,3 @@
+export ROCKET_ADDRESS=127.0.0.1 ROCKET_PORT="$DVE_HTTP_PORT" DATA_FOLDER="$HOME" WEB_VAULT_FOLDER=/web-vault
+export SHOW_PASSWORD_HINT=false
+exec /vaultwarden

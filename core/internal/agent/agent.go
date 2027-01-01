@@ -47,23 +47,16 @@ type Config struct {
 	EnableLANProxy    bool
 }
 
-type persistedState struct {
-	NodeID        string `json:"node_id"`
-	NodeName      string `json:"node_name"`
-	NodeToken     string `json:"node_token"`
-	ControllerURL string `json:"controller_url"`
-	CAFingerprint string `json:"ca_fingerprint,omitempty"`
-}
-
 // Agent runs on each worker node (Android device or Linux/macOS host) and maintains
 // an outbound WebSocket control connection to the central controller.
 type Agent struct {
-	cfg     Config
-	adapter *runtime.PocketLinuxAdapter
+	cfg       Config
+	adapter   *runtime.PocketLinuxAdapter
+	lifecycle sync.Mutex
 
 	statePath string
 	stateMu   sync.RWMutex
-	state     persistedState
+	state     protocol.WorkerIdentity
 
 	connMu    sync.RWMutex
 	ws        *websocket.Conn
@@ -76,7 +69,7 @@ type Agent struct {
 	consoles  map[string]runtime.ConsoleHandle
 
 	proxyMu    sync.Mutex
-	lanProxies map[string][]net.Listener
+	lanProxies map[string][]io.Closer
 
 	httpClient *http.Client
 }
@@ -107,7 +100,7 @@ func New(cfg Config) (*Agent, error) {
 		cfg:        cfg,
 		statePath:  filepath.Join(cfg.DataDir, "agent_state.json"),
 		consoles:   make(map[string]runtime.ConsoleHandle),
-		lanProxies: make(map[string][]net.Listener),
+		lanProxies: make(map[string][]io.Closer),
 	}
 
 	adapter, err := runtime.NewPocketLinuxAdapter(runtime.PocketLinuxConfig{
@@ -121,7 +114,9 @@ func New(cfg Config) (*Agent, error) {
 		return nil, fmt.Errorf("init runtime adapter: %w", err)
 	}
 	a.adapter = adapter
-	a.loadState()
+	if err := a.loadState(); err != nil {
+		return nil, err
+	}
 
 	if cfg.ControllerURL != "" {
 		a.state.ControllerURL = strings.TrimRight(cfg.ControllerURL, "/")
@@ -175,15 +170,18 @@ func (a *Agent) IsConnected() bool {
 	return a.connected
 }
 
-func (a *Agent) loadState() {
+func (a *Agent) loadState() error {
 	raw, err := os.ReadFile(a.statePath)
+	if os.IsNotExist(err) {
+		return nil
+	}
 	if err != nil {
-		return
+		return err
 	}
-	var st persistedState
-	if err := json.Unmarshal(raw, &st); err == nil {
-		a.state = st
+	if !protocol.CompatibleSettings(raw, &a.state) {
+		return fmt.Errorf("unsupported or invalid agent_state.json")
 	}
+	return nil
 }
 
 func (a *Agent) saveState() error {
@@ -270,6 +268,14 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 	}
 
+	for _, g := range startupOrder(a.adapter.List()) {
+		if info, err := a.adapter.Autostart(ctx, g.ID); err == nil {
+			a.startLANProxies(info)
+		} else {
+			log.Printf("autostart %s: %v", g.ID, err)
+		}
+	}
+	go a.adapter.Scheduled(ctx)
 	backoff := time.Second
 	for {
 		if ctx.Err() != nil {
@@ -308,6 +314,7 @@ func (a *Agent) pairWithController(ctx context.Context) error {
 		OS:             metrics.OS,
 		Arch:           metrics.Arch,
 		AndroidVersion: metrics.AndroidVersion,
+		AndroidModel:   metrics.AndroidModel,
 	}
 	raw, _ := json.Marshal(reqBody)
 
@@ -482,6 +489,8 @@ func (a *Agent) sendHeartbeat() error {
 	hb.Capabilities = a.adapter.Capabilities()
 	hb.Adapters = a.adapter.Adapters()
 	hb.Instances = a.adapter.List()
+	a.reportDNSForwarding(hb.Instances)
+	probeServices(hb.Instances)
 	return a.sendEvent("heartbeat", hb)
 }
 
@@ -506,11 +515,56 @@ func (a *Agent) handleRPCRequest(ctx context.Context, msg protocol.RPCMessage) {
 }
 
 func (a *Agent) dispatchRPC(ctx context.Context, method string, params json.RawMessage) (any, error) {
+	// Older workers must reject requests with explicit dependency mappings.
+	// They would otherwise silently ignore the new fields and reuse live ports.
 	switch method {
-	case "create_instance":
+	case "backup_commit_dependencies", "backup_commit_model":
+		method = "backup_commit"
+	case "recovery_dependencies", "recovery_model":
+		method = "recovery"
+	}
+	switch method {
+	case "snapshot_instance", "restore_snapshot", "start_instance", "stop_instance", "restart_instance", "delete_instance", "clone_instance", "backup_commit":
+		a.lifecycle.Lock()
+		defer a.lifecycle.Unlock()
+	}
+	switch method {
+	case "backup_read", "backup_write", "backup_commit", "backup_abort":
+		var p protocol.BackupChunk
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		result, err := a.adapter.Backup(method, p)
+		if err == nil && method == "backup_commit" {
+			go a.sendHeartbeat()
+		}
+		return result, err
+
+	case "desktop":
+		var req struct {
+			ID      string
+			Seq     uint32
+			Event   []int32
+			Notepad bool
+			Launch  string
+		}
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, err
+		}
+		if req.Notepad {
+			return runtime.LaunchDesktopApp(req.ID, "notepad")
+		}
+		if req.Launch != "" {
+			return runtime.LaunchDesktopApp(req.ID, req.Launch)
+		}
+		return runtime.DesktopRPC(req.ID, req.Seq, req.Event)
+	case "create_instance", "create_photo_stack":
 		var spec protocol.InstanceSpec
 		if err := json.Unmarshal(params, &spec); err != nil {
 			return nil, err
+		}
+		if method == "create_photo_stack" {
+			return a.createPhotoStack(ctx, spec)
 		}
 		info, err := a.adapter.Create(ctx, spec)
 		if err == nil {
@@ -539,6 +593,9 @@ func (a *Agent) dispatchRPC(ctx context.Context, method string, params json.RawM
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, err
 		}
+		if err := a.adapter.CheckServiceConsumers(p.InstanceID); err != nil {
+			return nil, err
+		}
 		a.stopLANProxies(p.InstanceID)
 		info, err := a.adapter.Stop(ctx, p.InstanceID)
 		if err == nil {
@@ -551,6 +608,9 @@ func (a *Agent) dispatchRPC(ctx context.Context, method string, params json.RawM
 			InstanceID string `json:"instance_id"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		if err := a.adapter.CheckServiceConsumers(p.InstanceID); err != nil {
 			return nil, err
 		}
 		a.stopLANProxies(p.InstanceID)
@@ -566,6 +626,9 @@ func (a *Agent) dispatchRPC(ctx context.Context, method string, params json.RawM
 			InstanceID string `json:"instance_id"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		if err := a.adapter.CheckServiceConsumers(p.InstanceID); err != nil {
 			return nil, err
 		}
 		a.stopLANProxies(p.InstanceID)
@@ -586,6 +649,16 @@ func (a *Agent) dispatchRPC(ctx context.Context, method string, params json.RawM
 		}
 		return info, err
 
+	case "recovery":
+		var req protocol.RecoveryRequest
+		if e := json.Unmarshal(params, &req); e != nil {
+			return nil, e
+		}
+		v, e := a.adapter.Recovery(ctx, req)
+		if e == nil && req.Action == "restore" {
+			go a.sendHeartbeat()
+		}
+		return v, e
 	case "snapshot_instance":
 		var p protocol.SnapshotParams
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -795,12 +868,21 @@ func (a *Agent) fetchImage(ctx context.Context, rawURL, expectedSHA256, arch str
 	}
 	cachePath := filepath.Join(cacheDir, filename)
 
-	dlClient := &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig: a.tlsConfig(),
-		},
+	// Controller credentials and the cluster CA apply only to controller://.
+	// Distribution archives use system trust and an independently pinned digest.
+	transport := &http.Transport{ResponseHeaderTimeout: 30 * time.Second}
+	if isController {
+		transport.TLSClientConfig = a.tlsConfig()
+	} else if parsed.Scheme == "https" && expectedSHA256 == "" {
+		return "", errors.New("external HTTPS images require a SHA-256 digest")
 	}
-
+	defer transport.CloseIdleConnections()
+	dlClient := &http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
+		if isController || len(via) > 5 || next.URL.Scheme != "https" {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}}
 	// Reuse cached tarball when its SHA-256 matches expectedSHA256 or controller HEAD X-DroidVE-SHA256.
 	if info, err := os.Stat(cachePath); err == nil && !info.IsDir() {
 		if localSHA, herr := runtime.FileSHA256(cachePath); herr == nil {
@@ -930,7 +1012,10 @@ func (a *Agent) handleHTTPProxy(ctx context.Context, req protocol.HTTPProxyReque
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 32*1024*1024))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, (32<<20)+1))
+	if len(body) > 32<<20 {
+		return protocol.HTTPProxyResponse{}, errors.New("response exceeds 32 MiB RPC limit")
+	}
 	if err != nil {
 		return protocol.HTTPProxyResponse{}, err
 	}
@@ -955,9 +1040,37 @@ func (a *Agent) startLANProxies(inst protocol.InstanceInfo) {
 	}
 	a.stopLANProxies(inst.ID)
 
-	var listeners []net.Listener
+	var listeners []io.Closer
 	for _, pm := range inst.Ports {
 		if pm.LAN <= 0 || pm.Guest <= 0 || pm.LAN == pm.Guest {
+			continue
+		}
+		if pm.Name == "dns" {
+			// Publish DNS only as a complete TCP/UDP pair.
+			if pm.Protocol != "udp" {
+				continue
+			}
+			paired := false
+			for _, other := range inst.Ports {
+				if other.Name == "dns" && other.Protocol == "tcp" && other.Guest == pm.Guest && other.LAN == pm.LAN {
+					paired = true
+					break
+				}
+			}
+			if !paired {
+				continue
+			}
+			udp, tcp, err := listenDNSPair(pm.LAN)
+			if err != nil {
+				log.Printf("DNS LAN port %d unavailable: %v", pm.LAN, err)
+				continue
+			}
+			listeners = append(listeners, udp, tcp)
+			go serveDNSForward(udp, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: pm.Guest})
+			go serveTCPForward(tcp, fmt.Sprintf("127.0.0.1:%d", pm.Guest), true)
+			continue
+		}
+		if pm.Protocol == "udp" {
 			continue
 		}
 		ln, err := net.Listen("tcp", fmt.Sprintf(":%d", pm.LAN))
@@ -968,7 +1081,7 @@ func (a *Agent) startLANProxies(inst protocol.InstanceInfo) {
 		listeners = append(listeners, ln)
 		target := fmt.Sprintf("127.0.0.1:%d", pm.Guest)
 		log.Printf("[agent] forwarding LAN :%d -> %s for instance %s", pm.LAN, target, inst.ID)
-		go serveTCPForward(ln, target)
+		go serveTCPForward(ln, target, false)
 	}
 
 	if len(listeners) > 0 {
@@ -991,7 +1104,7 @@ func (a *Agent) stopLANProxies(instID string) {
 func (a *Agent) closeAllLANProxies() {
 	a.proxyMu.Lock()
 	all := a.lanProxies
-	a.lanProxies = make(map[string][]net.Listener)
+	a.lanProxies = make(map[string][]io.Closer)
 	a.proxyMu.Unlock()
 	for _, lns := range all {
 		for _, ln := range lns {
@@ -1000,11 +1113,19 @@ func (a *Agent) closeAllLANProxies() {
 	}
 }
 
-func serveTCPForward(ln net.Listener, targetAddr string) {
+func serveTCPForward(ln net.Listener, targetAddr string, dns bool) {
 	for {
 		client, err := ln.Accept()
 		if err != nil {
 			return
+		}
+		if dns {
+			peer, ok := client.RemoteAddr().(*net.TCPAddr)
+			if !ok || !dnsClientAllowed(peer.IP) {
+				client.Close()
+				continue
+			}
+			_ = client.SetDeadline(time.Now().Add(2 * time.Minute))
 		}
 		go func(c net.Conn) {
 			defer c.Close()
@@ -1041,6 +1162,7 @@ func (a *Agent) serveLocalStatus(ctx context.Context) {
 		metrics.Capabilities = a.adapter.Capabilities()
 		metrics.Adapters = a.adapter.Adapters()
 		metrics.Instances = a.adapter.List()
+		a.reportDNSForwarding(metrics.Instances)
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -1094,4 +1216,40 @@ func errStr(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// Listener state is transient and independent of the guest's HTTP health.
+func (a *Agent) reportDNSForwarding(items []protocol.InstanceInfo) {
+	a.proxyMu.Lock()
+	defer a.proxyMu.Unlock()
+	for i := range items {
+		g := &items[i]
+		g.DNSForwarding = ""
+		if g.Status != "RUNNING" {
+			continue
+		}
+		for _, pm := range g.Ports {
+			if pm.Name != "dns" || pm.LAN == 0 {
+				continue
+			}
+			if !a.cfg.EnableLANProxy {
+				g.DNSForwarding = "disabled"
+				break
+			}
+			var tcp, udp bool
+			for _, l := range a.lanProxies[g.ID] {
+				switch listener := l.(type) {
+				case *net.UDPConn:
+					udp = udp || listener.LocalAddr().(*net.UDPAddr).Port == pm.LAN
+				case *net.TCPListener:
+					tcp = tcp || listener.Addr().(*net.TCPAddr).Port == pm.LAN
+				}
+			}
+			g.DNSForwarding = "unavailable"
+			if tcp && udp {
+				g.DNSForwarding = "listening"
+			}
+			break
+		}
+	}
 }

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/buberlo/droidve/internal/crypto"
@@ -31,7 +33,8 @@ type AgentConn struct {
 	NodeID string
 	conn   *websocket.Conn
 
-	writeMu sync.Mutex
+	giteaOwner atomic.Bool
+	writeMu    sync.Mutex
 
 	pendingMu sync.Mutex
 	pending   map[string]chan protocol.RPCMessage
@@ -182,12 +185,13 @@ func (h *Hub) ServeAgent(nodeID string, ws *websocket.Conn) {
 			}
 
 		case "event":
-			h.handleAgentEvent(nodeID, msg)
+			h.handleAgentEvent(ac, msg)
 		}
 	}
 }
 
-func (h *Hub) handleAgentEvent(nodeID string, msg protocol.RPCMessage) {
+func (h *Hub) handleAgentEvent(ac *AgentConn, msg protocol.RPCMessage) {
+	nodeID := ac.NodeID
 	switch msg.Method {
 	case "heartbeat":
 		var hb protocol.HostMetrics
@@ -195,6 +199,7 @@ func (h *Hub) handleAgentEvent(nodeID string, msg protocol.RPCMessage) {
 			log.Printf("[hub] invalid heartbeat from %s: %v", nodeID, err)
 			return
 		}
+		ac.giteaOwner.Store(slices.Contains(hb.Capabilities, protocol.CapGiteaOwner))
 		h.store.UpdateNodeHeartbeat(nodeID, hb)
 		if h.onHeartbeat != nil {
 			h.onHeartbeat(nodeID, hb)
@@ -277,6 +282,17 @@ func (h *Hub) Call(ctx context.Context, nodeID, method string, params any, resul
 		return ErrNodeOffline
 	}
 
+	// Never send the owner password to a legacy worker. A cached capability
+	// on the node record can outlive its WebSocket after a downgrade.
+	if method == "create_instance" {
+		spec, valid := params.(protocol.InstanceSpec)
+		if !valid {
+			return fmt.Errorf("invalid create request")
+		}
+		if spec.Appliance == "gitea" && !ac.giteaOwner.Load() {
+			return fmt.Errorf("Update this worker for Gitea administrator setup and wait for its next heartbeat")
+		}
+	}
 	var rawParams json.RawMessage
 	if params != nil {
 		b, err := json.Marshal(params)
@@ -348,6 +364,17 @@ func (h *Hub) SendEvent(nodeID, method string, params any) error {
 		return ErrNodeOffline
 	}
 
+	// Never send the owner password to a legacy worker. A cached capability
+	// on the node record can outlive its WebSocket after a downgrade.
+	if method == "create_instance" {
+		spec, valid := params.(protocol.InstanceSpec)
+		if !valid {
+			return fmt.Errorf("invalid create request")
+		}
+		if spec.Appliance == "gitea" && !ac.giteaOwner.Load() {
+			return fmt.Errorf("Update this worker for Gitea administrator setup and wait for its next heartbeat")
+		}
+	}
 	var rawParams json.RawMessage
 	if params != nil {
 		b, err := json.Marshal(params)

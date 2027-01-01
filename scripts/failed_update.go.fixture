@@ -1,0 +1,101 @@
+package runtime
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/buberlo/droidve/internal/protocol"
+	"github.com/buberlo/droidve/internal/vault"
+)
+
+func TestFailedLauncherRecovery(t *testing.T) {
+	ctx := context.Background()
+	a, err := NewPocketLinuxAdapter(PocketLinuxConfig{DataDir: t.TempDir(), RuntimeBin: "/unused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const launcher = "/opt/gitea/start-gitea.sh"
+	const prior = "#!/bin/sh\nset -eu\ncat \"$1\"\n"
+	const data = "/var/lib/gitea/data/test.txt"
+	g, err := a.Create(ctx, protocol.InstanceSpec{Name: "fixture", Appliance: "gitea", RootfsSource: giteaUpdateFixture(t), Env: map[string]string{"DVE_INITIAL_PASSWORD": "temporary-fixture-password"}, Command: []string{launcher}, Ports: []protocol.PortMapping{{Name: "http", Guest: 13001}}, AutoStart: true, AutoUpdate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{launcher: prior, data: "original dataset", "/var/lib/gitea/custom/conf/app.ini": "[server]\nHTTP_PORT = 13001\n"} {
+		file := filepath.Join(g.RootfsPath, path)
+		if err = os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(file, []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pub, secret, err := vault.Kit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := protocol.RecoveryRequest{Instance: g.ID, Action: "init", Password: "isolated recovery test passphrase", Recipient: pub, Keep: 3}
+	run := func(action string) any {
+		request.Action = action
+		result, err := a.Recovery(ctx, request)
+		if err != nil {
+			t.Fatal(action, err)
+		}
+		return result
+	}
+	run("init")
+	update := run("automatic").(updateStatus)
+	if !update.Rollback || update.RestoreAt == "" {
+		t.Fatal("missing verified point", update.Detail)
+	}
+	t.Log("Pre-update recovery point verified")
+	execute := func(root string) (string, error) {
+		cmd := exec.Command("sh", filepath.Join(root, launcher), filepath.Join(root, data))
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := execute(g.RootfsPath); err == nil || err.Error() != "exit status 42" {
+		t.Fatal("expected failure", out, err)
+	}
+	t.Log("Deliberately broken launcher exited with status 42")
+	run("capture")
+	if run("check").(updateStatus).RestoreAt != update.RestoreAt {
+		t.Fatal("newer snapshot replaced pre-update selection")
+	}
+	request.At = update.RestoreAt
+	if _, err = time.Parse(time.RFC3339Nano, request.At); err != nil {
+		t.Fatal(err)
+	}
+	request.Kit = true
+	request.Password = secret
+	request.Port = 13002
+	request.Name = "recovered"
+	run("verify")
+	restored := run("restore").(protocol.InstanceInfo)
+	if restored.ID == g.ID || restored.Status != protocol.StateStopped || restored.AutoStart || restored.AutoUpdate || len(restored.Ports) != 1 || restored.Ports[0].Guest != 13002 {
+		t.Fatal("copy isolation failed")
+	}
+	if b, err := os.ReadFile(filepath.Join(restored.RootfsPath, launcher)); err != nil || string(b) != prior {
+		t.Fatal("wrong launcher")
+	}
+	if out, err := execute(restored.RootfsPath); err != nil || out != "original dataset" {
+		t.Fatal("wrong copy data", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(g.RootfsPath, data)); err != nil || string(b) != "broken migration" {
+		t.Fatal("source overwritten")
+	}
+	t.Log("Recovered script read original data. Source unchanged. Copy stopped, automatic startup and updates off.")
+	run("rollback")
+	if run("check").(updateStatus).RestoreAt != update.RestoreAt {
+		t.Fatal("launcher rollback hid the recovery point")
+	}
+	run("capture")
+	run("capture")
+	if run("check").(updateStatus).RestoreAt != "" {
+		t.Fatal("expired point still offered")
+	}
+}

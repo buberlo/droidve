@@ -60,6 +60,19 @@ type Store struct {
 	data State
 }
 
+// DecodeState validates persisted settings before startup or archive activation.
+func DecodeState(raw []byte, state *State) bool {
+	if !protocol.CompatibleSettings(raw, state) {
+		return false
+	}
+	for _, node := range state.Nodes {
+		if node == nil {
+			return false
+		}
+	}
+	return true
+}
+
 // Open loads or initializes the atomic JSON state store at dataDir/state.json.
 func Open(dataDir string) (*Store, error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
@@ -81,8 +94,8 @@ func Open(dataDir string) (*Store, error) {
 
 	raw, err := os.ReadFile(path)
 	if err == nil {
-		if err := json.Unmarshal(raw, &s.data); err != nil {
-			return nil, fmt.Errorf("parse state.json: %w", err)
+		if !DecodeState(raw, &s.data) {
+			return nil, fmt.Errorf("unsupported or invalid state.json")
 		}
 		if s.data.Nodes == nil {
 			s.data.Nodes = make(map[string]*protocol.NodeRecord)
@@ -325,6 +338,7 @@ func (s *Store) RegisterNode(req protocol.JoinRequest, approved bool) (*protocol
 		OS:             req.OS,
 		Arch:           req.Arch,
 		AndroidVersion: req.AndroidVersion,
+		AndroidModel:   req.AndroidModel,
 		BatteryPct:     -1,
 		Instances:      []protocol.InstanceInfo{},
 		JoinedAt:       now,
@@ -452,6 +466,7 @@ func (s *Store) UpdateNodeHeartbeat(nodeID string, hb protocol.HostMetrics) {
 		rec.Arch = hb.Arch
 	}
 	rec.AndroidVersion = hb.AndroidVersion
+	rec.AndroidModel = hb.AndroidModel
 	rec.PageSize = hb.PageSize
 	if hb.LANIP != "" {
 		rec.LANIP = hb.LANIP
@@ -592,4 +607,39 @@ func cloneNode(n *protocol.NodeRecord) *protocol.NodeRecord {
 	cp.Instances = make([]protocol.InstanceInfo, len(n.Instances))
 	copy(cp.Instances, n.Instances)
 	return &cp
+}
+
+// APITokenInfo excludes the credential and its storage hash.
+type APITokenInfo struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (s *Store) APITokenList() []APITokenInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]APITokenInfo, 0, len(s.data.APITokens))
+	for _, tok := range s.data.APITokens {
+		out = append(out, APITokenInfo{tok.ID, tok.Name, tok.CreatedAt})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out
+}
+
+func (s *Store) RevokeAPIToken(id string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for hash, tok := range s.data.APITokens {
+		if id == "" || tok.ID != id {
+			continue
+		}
+		delete(s.data.APITokens, hash)
+		if err := s.persistLocked(); err != nil {
+			s.data.APITokens[hash] = tok
+			return false, err
+		}
+		return true, nil
+	}
+	return false, nil
 }

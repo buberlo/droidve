@@ -1,0 +1,59 @@
+--- a/src/dnsmasq/netlink.c
++++ b/src/dnsmasq/netlink.c
+@@ -59,6 +59,9 @@
+ 
+ char *netlink_init(void)
+ {
++  /* DroidVE serves DNS only on IPv4 loopback. No link subscriptions. */
++  daemon->netlinkfd = -1;
++  return NULL;
+   struct sockaddr_nl addr;
+   socklen_t slen = sizeof(addr);
+ 
+@@ -153,6 +156,14 @@
+ */
+ int iface_enumerate(int family, void *parm, callback_t callback)
+ {
++  if (family == AF_INET)
++    {
++      struct in_addr local = { .s_addr = htonl(INADDR_LOOPBACK) };
++      struct in_addr mask = { .s_addr = htonl(0xff000000u) };
++      struct in_addr broadcast = { .s_addr = 0 };
++      return callback.af_inet(local, 1, NULL, mask, broadcast, parm);
++    }
++  return 1;
+   struct sockaddr_nl addr;
+   struct nlmsghdr *h;
+   ssize_t len;
+--- a/src/dnsmasq/dnsmasq.c
++++ b/src/dnsmasq/dnsmasq.c
+@@ -1197,7 +1197,7 @@
+ #endif
+ 
+ #if defined(HAVE_LINUX_NETWORK)
+-      poll_listen(daemon->netlinkfd, POLLIN);
++      /* No network change subscription in loopback mode. */
+ #elif defined(HAVE_BSD_NETWORK)
+       poll_listen(daemon->routefd, POLLIN);
+ #endif
+@@ -1264,8 +1264,7 @@
+ 	}
+ 
+ #if defined(HAVE_LINUX_NETWORK)
+-      if (poll_check(daemon->netlinkfd, POLLIN))
+-	netlink_multicast();
++      /* Fixed loopback listener. */
+ #elif defined(HAVE_BSD_NETWORK)
+       if (poll_check(daemon->routefd, POLLIN))
+ 	route_sock();
+--- a/src/dnsmasq/network.c
++++ b/src/dnsmasq/network.c
+@@ -909,6 +909,8 @@
+ 
+ static int make_sock(union mysockaddr *addr, int type, int dienow)
+ {
++  if (addr->sa.sa_family != AF_INET || addr->in.sin_addr.s_addr != htonl(INADDR_LOOPBACK))
++    die(_("DroidVE requires IPv4 loopback DNS"), NULL, EC_BADCONF);
+   int family = addr->sa.sa_family;
+   int fd, rc, opt = 1;
+   

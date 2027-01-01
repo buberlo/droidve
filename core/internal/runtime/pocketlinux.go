@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/buberlo/droidve/internal/gateway"
 	"io"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -41,24 +43,36 @@ type PocketLinuxConfig struct {
 }
 
 type managedInstance struct {
-	mu          sync.Mutex
-	spec        protocol.InstanceSpec
-	dir         string
-	rootfsDir   string
-	dataDir     string
-	runtimeDir  string
-	snapsDir    string
-	status      protocol.InstanceState
-	pid         int
-	exitCode    int
-	lastError   string
-	startedAt   *time.Time
-	cmd         *exec.Cmd
-	ptmx        *os.File
-	stdinPipe   io.WriteCloser
-	waitDone    chan struct{}
-	ring        *RingBuffer
-	subscribers map[string]*consoleSub
+	rollbackReady  bool
+	updateNotice   string
+	lastScan       time.Time
+	patchPhase     string
+	patchFile      *os.File
+	updateApproval string
+	failedRevision string // guarded by recoveryMu, like updateApproval
+	failedBackup   string
+	approvalUntil  time.Time
+	layerFile      *os.File
+	layerProgress  protocol.InstallProgress
+	archiving      bool
+	mu             sync.Mutex
+	spec           protocol.InstanceSpec
+	dir            string
+	rootfsDir      string
+	dataDir        string
+	runtimeDir     string
+	snapsDir       string
+	status         protocol.InstanceState
+	pid            int
+	exitCode       int
+	lastError      string
+	startedAt      *time.Time
+	cmd            *exec.Cmd
+	ptmx           *os.File
+	stdinPipe      io.WriteCloser
+	waitDone       chan struct{}
+	ring           *RingBuffer
+	subscribers    map[string]*consoleSub
 }
 
 type consoleSub struct {
@@ -113,16 +127,33 @@ func (c *consoleSub) Close() error {
 // PocketLinuxAdapter manages headless userspace Linux guests via droidve-runtime
 // (or host-exec fallback when --runtime-bin is unset or adapter is explicitly host-exec).
 type PocketLinuxAdapter struct {
-	cfg       PocketLinuxConfig
-	instRoot  string
-	mu        sync.RWMutex
-	instances map[string]*managedInstance
+	fetchGitea registryGet
+	cpu        cpuSampler
+	recoveryMu sync.Mutex
+	patchOwner string // guarded by recoveryMu; reserves the shared patch cache during HTTPS
+	cfg        PocketLinuxConfig
+	instRoot   string
+	mu         sync.RWMutex
+	instances  map[string]*managedInstance
+	blocked    map[string]protocol.InstanceInfo
 }
 
 // NewPocketLinuxAdapter initializes the adapter and loads any previously created instances from disk.
 func NewPocketLinuxAdapter(cfg PocketLinuxConfig) (*PocketLinuxAdapter, error) {
 	if cfg.DataDir == "" {
 		cfg.DataDir = "./agent-data"
+	}
+	// The child changes its working directory before starting PocketLinux.
+	// Resolve paths against the worker's cwd, including the default ./agent-data.
+	for _, name := range []*string{&cfg.DataDir, &cfg.RuntimeBin, &cfg.ExtractBin} {
+		if *name == "" {
+			continue
+		}
+		absolute, err := filepath.Abs(*name)
+		if err != nil {
+			return nil, fmt.Errorf("resolve worker path: %w", err)
+		}
+		*name = absolute
 	}
 	instRoot := filepath.Join(cfg.DataDir, "instances")
 	if err := os.MkdirAll(instRoot, 0o755); err != nil {
@@ -136,6 +167,7 @@ func NewPocketLinuxAdapter(cfg PocketLinuxConfig) (*PocketLinuxAdapter, error) {
 		cfg:       cfg,
 		instRoot:  instRoot,
 		instances: make(map[string]*managedInstance),
+		blocked:   make(map[string]protocol.InstanceInfo),
 	}
 	if err := a.loadExisting(); err != nil {
 		return nil, err
@@ -165,6 +197,7 @@ func (a *PocketLinuxAdapter) Capabilities() []string {
 		protocol.CapSnapshotFS,
 		protocol.CapGuestExec,
 		protocol.CapPortMapping,
+		protocol.CapPhotoStack, protocol.CapGiteaOwner,
 	}
 }
 
@@ -178,13 +211,17 @@ func (a *PocketLinuxAdapter) loadExisting() error {
 			continue
 		}
 		dir := filepath.Join(a.instRoot, e.Name())
+		if e := recoverInterrupted(dir); e != nil {
+			return e
+		}
 		cfgPath := filepath.Join(dir, "config.json")
 		raw, err := os.ReadFile(cfgPath)
-		if err != nil {
+		if os.IsNotExist(err) {
 			continue
 		}
 		var spec protocol.InstanceSpec
-		if err := json.Unmarshal(raw, &spec); err != nil {
+		if err != nil || !protocol.CompatibleSettings(raw, &spec) || (spec.ID != "" && spec.ID != e.Name()) {
+			a.blocked[e.Name()] = protocol.InstanceInfo{ID: e.Name(), Name: e.Name(), Status: protocol.StateFailed, SettingsBlocked: true, LastError: "Guest settings are unreadable or incompatible. Check storage and restart the worker with a compatible DroidVE version. Guest files are preserved."}
 			continue
 		}
 		if spec.ID == "" {
@@ -242,11 +279,73 @@ func (a *PocketLinuxAdapter) Create(ctx context.Context, spec protocol.InstanceS
 		spec.CreatedAt = time.Now().UTC()
 	}
 
+	// Never expose bootstrap credentials in inventory, heartbeat or instance config.
+	var initial string
+	pkg, managed := protocol.ServicePackages[spec.Appliance]
+	managed = managed && len(spec.Command) == 1 && spec.Command[0] == protocol.ServiceStart
+	var redisPassword string
+	if managed && pkg.ID == "immich" {
+		redisPassword = spec.Env["DVE_REDIS_PASSWORD"]
+		if len(redisPassword) < 16 || len(redisPassword) > 128 || strings.ContainsAny(redisPassword, "\n\r\x00") {
+			return protocol.InstanceInfo{}, fmt.Errorf("Immich requires a Redis password")
+		}
+		for _, field := range []string{"DVE_PG_PORT", "DVE_REDIS_PORT"} {
+			n, e := strconv.ParseUint(spec.Env[field], 10, 16)
+			if e != nil || n < 1024 {
+				return protocol.InstanceInfo{}, fmt.Errorf("invalid database port")
+			}
+		}
+	}
+	gitea := spec.Appliance == "gitea" && len(spec.Command) == 1 && spec.Command[0] == "/opt/gitea/start-gitea.sh"
+	if managed && pkg.NeedsPassword || spec.Appliance == "filebrowser" || gitea {
+		initial = spec.Env["DVE_INITIAL_PASSWORD"]
+		if len(initial) < 16 || len(initial) > 128 || strings.ContainsAny(initial, "\n\r\x00") {
+			return protocol.InstanceInfo{}, fmt.Errorf("This application requires a 16–128 byte initial password")
+		}
+		clean := map[string]string{}
+		for k, v := range spec.Env {
+			if k != "DVE_INITIAL_PASSWORD" && k != "DVE_REDIS_PASSWORD" {
+				clean[k] = v
+			}
+		}
+		spec.Env = clean
+	}
+	if !filepath.IsLocal(spec.ID) || spec.ID == "." || filepath.Base(spec.ID) != spec.ID {
+		return protocol.InstanceInfo{}, fmt.Errorf("invalid guest ID")
+	}
 	dir := filepath.Join(a.instRoot, spec.ID)
 	a.mu.Lock()
 	if _, exists := a.instances[spec.ID]; exists {
 		a.mu.Unlock()
 		return protocol.InstanceInfo{}, fmt.Errorf("instance %s already exists", spec.ID)
+	}
+	if managed && pkg.ID == "open-webui" {
+		id := spec.Env["DVE_MODEL_ID"]
+		delete(spec.Env, "DVE_MODEL_ID")
+		delete(spec.Env, "DVE_MODEL_PORT")
+		if id != "" {
+			if err := a.bindModel(&spec, id); err != nil {
+				a.mu.Unlock()
+				return protocol.InstanceInfo{}, err
+			}
+		}
+	}
+	if managed {
+		_, free := readDiskMB(a.cfg.DataDir)
+		var existing []protocol.InstanceInfo
+		for _, other := range a.instances {
+			other.mu.Lock()
+			existing = append(existing, other.snapshotInfo())
+			other.mu.Unlock()
+		}
+		if e := servicePreflight(spec, existing, free); e != nil {
+			a.mu.Unlock()
+			return protocol.InstanceInfo{}, e
+		}
+	}
+	if err := os.Mkdir(dir, 0755); err != nil {
+		a.mu.Unlock()
+		return protocol.InstanceInfo{}, fmt.Errorf("guest directory unavailable: %w", err)
 	}
 	mi := a.newManaged(spec, dir)
 	mi.status = protocol.StateCreating
@@ -260,11 +359,59 @@ func (a *PocketLinuxAdapter) Create(ctx context.Context, spec protocol.InstanceS
 		}
 	}
 
-	if err := a.provisionRootfs(ctx, spec, mi.rootfsDir); err != nil {
+	debianSetup := managed && pkg.Registry == "" && len(pkg.Debian) > 0
+	if debianSetup {
+		mi.trackLayer(nil, protocol.InstallProgress{Stage: "Preparing Debian base"})
+	}
+	var installErr error
+	if spec.Appliance == "droidx" {
+		installErr = a.provisionDroidX(ctx, spec, mi.rootfsDir)
+	} else if managed && pkg.Registry != "" {
+		if spec.RootfsSHA256 != pkg.SHA256 || spec.RootfsSource != pkg.Manifest().Image.URL {
+			installErr = fmt.Errorf("registry package mismatch")
+		} else {
+			installErr = installOCI(ctx, pkg, mi.rootfsDir, filepath.Join(a.cfg.DataDir, "cache", "layers"), mi.trackLayer)
+		}
+	} else {
+		installErr = a.provisionRootfs(ctx, spec, mi.rootfsDir)
+	}
+	if err := installErr; err != nil {
 		a.cleanupFailedCreate(spec.ID, dir)
 		return protocol.InstanceInfo{}, err
 	}
 
+	if managed {
+		if debianSetup {
+			mi.trackLayer(nil, protocol.InstallProgress{Stage: "Installing Debian packages for " + pkg.Title})
+		}
+		if err := a.installPackage(ctx, spec, mi.rootfsDir, pkg); err != nil {
+			a.cleanupFailedCreate(spec.ID, dir)
+			return protocol.InstanceInfo{}, err
+		}
+	}
+	if initial != "" {
+		root, err := os.OpenRoot(mi.rootfsDir)
+		if err == nil {
+			if gitea {
+				var launcher []byte
+				launcher, err = protocol.GiteaLauncher()
+				if err == nil {
+					err = root.WriteFile("opt/gitea/start-gitea.sh", launcher, 0700)
+				}
+			}
+			if err == nil {
+				err = root.WriteFile("var/lib/"+spec.Appliance+"/.initial", []byte(initial), 0600)
+			}
+			if err == nil && redisPassword != "" {
+				err = root.WriteFile("var/lib/immich/.redis-password", []byte(redisPassword), 0600)
+			}
+			root.Close()
+		}
+		if err != nil {
+			a.cleanupFailedCreate(spec.ID, dir)
+			return protocol.InstanceInfo{}, err
+		}
+	}
 	if err := saveInstanceConfig(mi.dir, spec); err != nil {
 		a.cleanupFailedCreate(spec.ID, dir)
 		return protocol.InstanceInfo{}, err
@@ -352,24 +499,89 @@ func (a *PocketLinuxAdapter) provisionRootfs(ctx context.Context, spec protocol.
 }
 
 func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.InstanceInfo, error) {
+	return a.startGuest(ctx, id, false)
+}
+
+func (a *PocketLinuxAdapter) Autostart(ctx context.Context, id string) (protocol.InstanceInfo, error) {
+	return a.startGuest(ctx, id, true)
+}
+
+func (a *PocketLinuxAdapter) startGuest(ctx context.Context, id string, automatic bool) (protocol.InstanceInfo, error) {
 	mi, ok := a.getManaged(id)
 	if !ok {
 		return protocol.InstanceInfo{}, fmt.Errorf("instance %s not found", id)
 	}
 
 	mi.mu.Lock()
+	if mi.status == protocol.StateCreating {
+		mi.mu.Unlock()
+		return protocol.InstanceInfo{}, fmt.Errorf("installation is still in progress")
+	}
+	if mi.archiving || mi.status == protocol.StateStopping {
+		mi.mu.Unlock()
+		return protocol.InstanceInfo{}, fmt.Errorf("guest is stopping or an offline operation is in progress")
+	}
 	if mi.status == protocol.StateRunning || mi.status == protocol.StateStarting {
 		info := mi.snapshotInfo()
 		mi.mu.Unlock()
 		return info, nil
+	}
+	if automatic && !mi.spec.AutoStart {
+		mi.mu.Unlock()
+		return protocol.InstanceInfo{}, fmt.Errorf("automatic start disabled")
 	}
 	mi.status = protocol.StateStarting
 	mi.lastError = ""
 	spec := mi.spec
 	mi.mu.Unlock()
 
+	dependencyErr := a.checkServiceDependencies(spec)
+	if automatic && dependencyErr == nil {
+		dependencyErr = WaitServicePorts(ctx, spec)
+		if dependencyErr == nil {
+			dependencyErr = a.checkServiceDependencies(spec)
+		}
+	}
+	if err := dependencyErr; err != nil {
+		mi.mu.Lock()
+		mi.status = protocol.StateStopped
+		mi.lastError = err.Error()
+		info := mi.snapshotInfo()
+		mi.mu.Unlock()
+		return info, err
+	}
 	var cmd *exec.Cmd
-	if a.useHostExec(spec) {
+	closeDesktop := func() {}
+	if spec.Appliance == "droidx" {
+		var e error
+		cmd, e = a.umlCommand(spec, mi)
+		if e == nil {
+			dir := filepath.Join(mi.runtimeDir, "gui")
+			extras := filepath.Join(mi.runtimeDir, "empty")
+			if spec.Env["DVE_WINE"] == "1" {
+				extras = filepath.Join(mi.rootfsDir, "extras")
+			}
+			closeDesktop, e = openDesktop(spec.ID, dir, extras)
+			if e == nil && spec.Env["DVE_WEB"] == "1" {
+				var shutdown func()
+				shutdown, e = gateway.OpenUML(dir)
+				closeScreen := closeDesktop
+				if e != nil {
+					closeScreen()
+				} else {
+					closeDesktop = func() { shutdown(); closeScreen() }
+				}
+			}
+		}
+		if e != nil {
+			mi.mu.Lock()
+			mi.status = protocol.StateFailed
+			mi.lastError = e.Error()
+			info := mi.snapshotInfo()
+			mi.mu.Unlock()
+			return info, e
+		}
+	} else if a.useHostExec(spec) {
 		cmd = exec.Command(spec.Command[0], spec.Command[1:]...)
 		if spec.WorkDir != "" {
 			if st, err := os.Stat(spec.WorkDir); err == nil && st.IsDir() {
@@ -386,6 +598,11 @@ func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.Ins
 		}
 		if spec.Fakeroot != nil && !*spec.Fakeroot {
 			args = append(args, "--fakeroot", "0")
+		}
+		// Rust's alternate signal stack in Vaultwarden faults during startup.
+		// Keep the default alternate stack policy for Go and all other guests.
+		if spec.Appliance == "vaultwarden" && len(spec.Command) == 1 && spec.Command[0] == protocol.ServiceStart {
+			args = append(args, "--thread-stack")
 		}
 		args = append(args, "--")
 		args = append(args, spec.Command...)
@@ -412,10 +629,15 @@ func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.Ins
 		}
 		env = append(env, k+"="+v)
 	}
+	if spec.Appliance == "nextcloud" {
+		env = append(env, "DVE_LAN_IP="+crypto.PreferredLANIP())
+	}
 	if !hasTerm {
 		env = append(env, "TERM=xterm-256color")
 	}
-	cmd.Env = env
+	if spec.Appliance != "droidx" {
+		cmd.Env = env
+	}
 
 	// Start attached to a real PTY (pty.StartWithSize sets Setsid+Setctty creating a dedicated process group).
 	// If PTY allocation is unavailable in a restricted sandbox, fall back to pipes + Setpgid: true.
@@ -452,6 +674,7 @@ func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.Ins
 	}
 
 	if startErr != nil {
+		closeDesktop()
 		mi.mu.Lock()
 		mi.status = protocol.StateFailed
 		mi.lastError = startErr.Error()
@@ -485,6 +708,7 @@ func (a *PocketLinuxAdapter) Start(ctx context.Context, id string) (protocol.Ins
 	// Reap child process and update state on exit
 	go func() {
 		err := cmd.Wait()
+		closeDesktop()
 		if ptmx != nil {
 			_ = ptmx.Close()
 		}
@@ -578,7 +802,12 @@ func (a *PocketLinuxAdapter) Stop(ctx context.Context, id string) (protocol.Inst
 	}
 
 	mi.mu.Lock()
-	if mi.status != protocol.StateRunning && mi.status != protocol.StateStarting {
+	if mi.status == protocol.StateStarting || mi.status == protocol.StateStopping {
+		info := mi.snapshotInfo()
+		mi.mu.Unlock()
+		return info, fmt.Errorf("guest lifecycle transition in progress")
+	}
+	if mi.status != protocol.StateRunning {
 		info := mi.snapshotInfo()
 		mi.mu.Unlock()
 		return info, nil
@@ -586,9 +815,31 @@ func (a *PocketLinuxAdapter) Stop(ctx context.Context, id string) (protocol.Inst
 	mi.status = protocol.StateStopping
 	pid := mi.pid
 	waitDone := mi.waitDone
+	uml := mi.spec.Appliance == "droidx"
 	interactiveShell := mi.ptmx != nil && len(mi.spec.Command) > 1 && mi.spec.Command[1] == "-i"
 	mi.mu.Unlock()
 
+	if uml && waitDone != nil {
+		if shutdownUML(mi.runtimeDir) == nil {
+			select {
+			case <-waitDone:
+				mi.mu.Lock()
+				info := mi.snapshotInfo()
+				mi.mu.Unlock()
+				return info, nil
+			case <-time.After(20 * time.Second):
+			case <-ctx.Done():
+			}
+		}
+		// Never force power off a writable Btrfs disk after a failed request.
+		mi.mu.Lock()
+		defer mi.mu.Unlock()
+		if mi.pid == pid && mi.status == protocol.StateStopping {
+			mi.status = protocol.StateRunning
+			return mi.snapshotInfo(), fmt.Errorf("DroidX still running. Use poweroff inside the guest, then retry")
+		}
+		return mi.snapshotInfo(), nil
+	}
 	if pid > 0 {
 		// SIGHUP tells services such as Gitea to replace themselves. Only hang up interactive shells.
 		if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
@@ -619,9 +870,11 @@ func (a *PocketLinuxAdapter) Stop(ctx context.Context, id string) (protocol.Inst
 	}
 
 	mi.mu.Lock()
-	if mi.status == protocol.StateStopping {
-		mi.status = protocol.StateStopped
-		mi.pid = 0
+	// Only cmd.Wait can confirm that no process still writes the filesystem.
+	if mi.status == protocol.StateStopping || mi.pid != 0 {
+		info := mi.snapshotInfo()
+		mi.mu.Unlock()
+		return info, fmt.Errorf("waiting for guest process to exit")
 	}
 	info := mi.snapshotInfo()
 	mi.mu.Unlock()
@@ -636,13 +889,46 @@ func (a *PocketLinuxAdapter) Restart(ctx context.Context, id string) (protocol.I
 }
 
 func (a *PocketLinuxAdapter) Delete(ctx context.Context, id string) error {
+	return a.deleteGuest(ctx, id, nil)
+}
+
+// RollbackPhotoDependency refuses to remove a replacement instance if an
+// operator deleted and recreated a database during a long photo download.
+func (a *PocketLinuxAdapter) RollbackPhotoDependency(ctx context.Context, created protocol.InstanceInfo) error {
+	if created.CreatedAt.IsZero() || (created.Appliance != "postgresql" && created.Appliance != "redis") {
+		return fmt.Errorf("invalid database identity")
+	}
+	return a.deleteGuest(ctx, created.ID, &created)
+}
+
+func (a *PocketLinuxAdapter) deleteGuest(ctx context.Context, id string, expected *protocol.InstanceInfo) error {
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
 	mi, ok := a.getManaged(id)
 	if !ok {
 		return fmt.Errorf("instance %s not found", id)
 	}
-	_, _ = a.Stop(ctx, id)
+	if expected != nil {
+		mi.mu.Lock()
+		match := mi.spec.CreatedAt.Equal(expected.CreatedAt) && mi.spec.Appliance == expected.Appliance
+		mi.mu.Unlock()
+		if !match {
+			return fmt.Errorf("database identity changed")
+		}
+	}
+	if err := a.CheckServiceConsumers(id); err != nil {
+		return err
+	}
+	if _, err := a.Stop(ctx, id); err != nil {
+		return err
+	}
 
 	mi.mu.Lock()
+	if mi.pid != 0 || (mi.status != protocol.StateStopped && mi.status != protocol.StateFailed) || mi.archiving {
+		mi.mu.Unlock()
+		return fmt.Errorf("guest is busy")
+	}
+	mi.archiving = true
 	for _, sub := range mi.subscribers {
 		sub.once.Do(func() { close(sub.ch) })
 	}
@@ -706,6 +992,9 @@ func (a *PocketLinuxAdapter) Clone(ctx context.Context, id, newName string) (pro
 	}
 
 	dstDir := filepath.Join(a.instRoot, newID)
+	if err := os.Mkdir(dstDir, 0755); err != nil {
+		return protocol.InstanceInfo{}, err
+	}
 	dst := a.newManaged(newSpec, dstDir)
 	for _, d := range []string{dst.dir, dst.rootfsDir, dst.dataDir, dst.runtimeDir, dst.snapsDir} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -742,6 +1031,10 @@ func (a *PocketLinuxAdapter) Clone(ctx context.Context, id, newName string) (pro
 }
 
 func (a *PocketLinuxAdapter) Snapshot(ctx context.Context, id, name, description string) (protocol.SnapshotInfo, error) {
+	if !a.recoveryMu.TryLock() {
+		return protocol.SnapshotInfo{}, fmt.Errorf("another offline operation is in progress")
+	}
+	defer a.recoveryMu.Unlock()
 	mi, ok := a.getManaged(id)
 	if !ok {
 		return protocol.SnapshotInfo{}, fmt.Errorf("instance %s not found", id)
@@ -752,6 +1045,14 @@ func (a *PocketLinuxAdapter) Snapshot(ctx context.Context, id, name, description
 		return protocol.SnapshotInfo{}, fmt.Errorf("stop guest for snapshot: %w", err)
 	}
 
+	mi.mu.Lock()
+	if mi.pid != 0 || (mi.status != protocol.StateStopped && mi.status != protocol.StateFailed) || mi.archiving {
+		mi.mu.Unlock()
+		return protocol.SnapshotInfo{}, fmt.Errorf("guest is busy")
+	}
+	mi.archiving = true
+	mi.mu.Unlock()
+	defer func() { mi.mu.Lock(); mi.archiving = false; mi.mu.Unlock() }()
 	if name == "" {
 		name = "snap-" + time.Now().UTC().Format("20060102-150405")
 	}
@@ -817,9 +1118,17 @@ func (a *PocketLinuxAdapter) ListSnapshots(ctx context.Context, id string) ([]pr
 }
 
 func (a *PocketLinuxAdapter) RestoreSnapshot(ctx context.Context, id, snapID string) (protocol.InstanceInfo, error) {
+	a.recoveryMu.Lock()
+	defer a.recoveryMu.Unlock()
+	if a.patchOwner != "" && a.patchOwner == id {
+		return protocol.InstanceInfo{}, fmt.Errorf("Gitea patch in progress")
+	}
 	mi, ok := a.getManaged(id)
 	if !ok {
 		return protocol.InstanceInfo{}, fmt.Errorf("instance %s not found", id)
+	}
+	if !snapName.MatchString(snapID) {
+		return protocol.InstanceInfo{}, fmt.Errorf("invalid snapshot name")
 	}
 	metaPath := filepath.Join(mi.snapsDir, snapID+".json")
 	archivePath := filepath.Join(mi.snapsDir, snapID+".tar.gz")
@@ -842,41 +1151,36 @@ func (a *PocketLinuxAdapter) RestoreSnapshot(ctx context.Context, id, snapID str
 		return protocol.InstanceInfo{}, fmt.Errorf("snapshot checksum mismatch: expected %s got %s", snap.SHA256, actualSum)
 	}
 
+	stage, e := os.MkdirTemp(a.cfg.DataDir, ".rollback-stage-")
+	if e != nil {
+		return protocol.InstanceInfo{}, e
+	}
+	defer os.RemoveAll(stage)
+	limit := int64(16 << 30)
+	if _, free := readDiskMB(stage); free > 0 {
+		limit = min(limit, int64(free-512)<<20)
+	}
+	if e = unpackBackup(archivePath, stage, limit); e != nil {
+		return protocol.InstanceInfo{}, e
+	}
+	var restored protocol.InstanceSpec
+	b, e := os.ReadFile(filepath.Join(stage, "config.json"))
+	if e != nil || !protocol.CompatibleSettings(b, &restored) || restored.ID != id {
+		return protocol.InstanceInfo{}, fmt.Errorf("snapshot identity mismatch")
+	}
 	if _, err := a.Stop(ctx, id); err != nil {
 		return protocol.InstanceInfo{}, err
 	}
-
-	if err := os.RemoveAll(mi.rootfsDir); err != nil {
-		return protocol.InstanceInfo{}, err
-	}
-	if err := os.RemoveAll(mi.dataDir); err != nil {
-		return protocol.InstanceInfo{}, err
-	}
-	if err := os.MkdirAll(mi.rootfsDir, 0o755); err != nil {
-		return protocol.InstanceInfo{}, err
-	}
-	if err := os.MkdirAll(mi.dataDir, 0o755); err != nil {
-		return protocol.InstanceInfo{}, err
-	}
-
-	if err := ExtractTarGz(archivePath, mi.dir); err != nil {
-		return protocol.InstanceInfo{}, fmt.Errorf("extract snapshot: %w", err)
-	}
-
-	// Reload config.json if restored
-	if cfgRaw, err := os.ReadFile(filepath.Join(mi.dir, "config.json")); err == nil {
-		var restoredSpec protocol.InstanceSpec
-		if err := json.Unmarshal(cfgRaw, &restoredSpec); err == nil {
-			mi.mu.Lock()
-			mi.spec = restoredSpec
-			mi.mu.Unlock()
-		}
-	}
-
 	mi.mu.Lock()
-	info := mi.snapshotInfo()
-	mi.mu.Unlock()
-	return info, nil
+	defer mi.mu.Unlock()
+	if mi.status != protocol.StateStopped || mi.pid != 0 {
+		return protocol.InstanceInfo{}, fmt.Errorf("guest is not stopped")
+	}
+	if err := installTree(mi.dir, stage); err != nil {
+		return protocol.InstanceInfo{}, err
+	}
+	mi.spec = restored
+	return mi.snapshotInfo(), nil
 }
 
 func (a *PocketLinuxAdapter) Logs(ctx context.Context, id string, tailLines int) (string, error) {
@@ -944,12 +1248,16 @@ func (a *PocketLinuxAdapter) List() []protocol.InstanceInfo {
 	}
 	a.mu.RUnlock()
 
-	out := make([]protocol.InstanceInfo, 0, len(list))
+	out := make([]protocol.InstanceInfo, 0, len(list)+len(a.blocked))
+	for _, info := range a.blocked {
+		out = append(out, info)
+	}
 	for _, mi := range list {
 		mi.mu.Lock()
 		out = append(out, mi.snapshotInfo())
 		mi.mu.Unlock()
 	}
+	a.cpu.measure(out)
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Name != out[j].Name {
 			return out[i].Name < out[j].Name
@@ -960,6 +1268,9 @@ func (a *PocketLinuxAdapter) List() []protocol.InstanceInfo {
 }
 
 func (a *PocketLinuxAdapter) Get(id string) (protocol.InstanceInfo, bool) {
+	if info, ok := a.blocked[id]; ok {
+		return info, true
+	}
 	mi, ok := a.getManaged(id)
 	if !ok {
 		return protocol.InstanceInfo{}, false
@@ -970,15 +1281,26 @@ func (a *PocketLinuxAdapter) Get(id string) (protocol.InstanceInfo, bool) {
 	return info, true
 }
 
-func (a *PocketLinuxAdapter) StopAll(ctx context.Context) {
+// Direct dependencies in the current catalog are standalone services.
+func (a *PocketLinuxAdapter) shutdownOrder() []string {
 	a.mu.RLock()
-	ids := make([]string, 0, len(a.instances))
-	for id := range a.instances {
-		ids = append(ids, id)
+	defer a.mu.RUnlock()
+	var clients, services []string
+	for id, mi := range a.instances {
+		mi.mu.Lock()
+		app := mi.spec.Appliance
+		mi.mu.Unlock()
+		if app == "immich" || app == "open-webui" {
+			clients = append(clients, id)
+		} else {
+			services = append(services, id)
+		}
 	}
-	a.mu.RUnlock()
+	return append(clients, services...)
+}
 
-	for _, id := range ids {
+func (a *PocketLinuxAdapter) StopAll(ctx context.Context) {
+	for _, id := range a.shutdownOrder() {
 		_, _ = a.Stop(ctx, id)
 	}
 }
@@ -988,6 +1310,34 @@ func (a *PocketLinuxAdapter) getManaged(id string) (*managedInstance, bool) {
 	mi, ok := a.instances[id]
 	a.mu.RUnlock()
 	return mi, ok
+}
+
+func (mi *managedInstance) trackLayer(file *os.File, progress protocol.InstallProgress) {
+	mi.mu.Lock()
+	defer mi.mu.Unlock()
+	mi.layerFile, mi.layerProgress = file, progress
+}
+
+// Use a copy so a later heartbeat
+// cannot change the progress of a response already being serialized.
+func (mi *managedInstance) installation() *protocol.InstallProgress {
+	if mi.status != protocol.StateCreating {
+		return nil
+	}
+	if mi.layerProgress.Stage != "" || mi.layerProgress.Package != "" {
+		p := mi.layerProgress
+		return &p
+	}
+	if mi.layerFile == nil {
+		return nil
+	}
+	stat, err := mi.layerFile.Stat()
+	if err != nil {
+		return nil
+	}
+	progress := mi.layerProgress
+	progress.Received = min(stat.Size(), progress.Size)
+	return &progress
 }
 
 func (mi *managedInstance) snapshotInfo() protocol.InstanceInfo {
@@ -1000,8 +1350,15 @@ func (mi *managedInstance) snapshotInfo() protocol.InstanceInfo {
 		v := *mi.spec.Fakeroot
 		fakerootCopy = &v
 	}
+	notice := mi.updateNotice
+	if mi.status == protocol.StateFailed && mi.rollbackReady {
+		notice = "Service failed · Review recovery"
+	}
 	return protocol.InstanceInfo{
-		ID:              mi.spec.ID,
+		ID:           mi.spec.ID,
+		Installation: mi.installation(),
+		PostgresID:   mi.spec.PostgresID, RedisID: mi.spec.RedisID, ModelID: mi.spec.ModelID,
+		Patch:           mi.patchProgress(),
 		Name:            mi.spec.Name,
 		Appliance:       mi.spec.Appliance,
 		Adapter:         mi.spec.Adapter,
@@ -1012,10 +1369,13 @@ func (mi *managedInstance) snapshotInfo() protocol.InstanceInfo {
 		LastError:       mi.lastError,
 		RootfsPath:      mi.rootfsDir,
 		Command:         append([]string(nil), mi.spec.Command...),
-		Env:             mi.spec.Env,
+		Env:             publicEnv(mi.spec.Env),
 		Ports:           append([]protocol.PortMapping(nil), mi.spec.Ports...),
 		RAMMiB:          ramMB,
 		MemoryTargetMiB: mi.spec.MemoryTargetMiB,
+		UpdateNotice:    notice,
+		AutoUpdate:      mi.spec.AutoUpdate,
+		AutoStart:       mi.spec.AutoStart,
 		StartedAt:       mi.startedAt,
 		CreatedAt:       mi.spec.CreatedAt,
 	}
@@ -1026,5 +1386,30 @@ func saveInstanceConfig(instDir string, spec protocol.InstanceSpec) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(instDir, "config.json"), raw, 0o644)
+	tmp, err := os.CreateTemp(instDir, ".new-config-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(raw)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if e := tmp.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), filepath.Join(instDir, "config.json"))
+}
+
+func publicEnv(env map[string]string) map[string]string {
+	out := make(map[string]string, len(env))
+	for k, v := range env {
+		if k != "DVE_INITIAL_PASSWORD" && k != "DVE_REDIS_PASSWORD" {
+			out[k] = v
+		}
+	}
+	return out
 }

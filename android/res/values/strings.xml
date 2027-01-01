@@ -5,7 +5,7 @@
     <string name="notif_channel_name">DroidVE Node Service</string>
     <string name="notif_channel_desc">Keeps the DroidVE cluster agent and local Linux guests running</string>
     <string name="role_section_title">Device Role</string>
-    <string name="role_worker">Worker Node (Recommended)</string>
+    <string name="role_worker">Worker Node</string>
     <string name="role_controller_worker">Controller + Worker on this device</string>
     <string name="role_local_hint">Runs both Controller Web UI and local Worker agent on this device.</string>
     <string name="discovery_title">LAN Controllers</string>

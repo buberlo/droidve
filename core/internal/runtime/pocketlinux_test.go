@@ -241,3 +241,99 @@ func TestPocketLinuxFakerootFalseFlag(t *testing.T) {
 		t.Fatalf("expected droidve-runtime args %q in logs, got %q", expected, logs)
 	}
 }
+
+func TestBlockedGuestIsolation(t *testing.T) {
+	ctx := context.Background()
+	cfg := PocketLinuxConfig{DataDir: t.TempDir()}
+	path := filepath.Join(cfg.DataDir, "instances", "vm-future", "config.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const future = `{"id":"vm-future","auto_start":true,"future_scope":"private"}`
+	if err := os.WriteFile(path, []byte(future), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := NewPocketLinuxAdapter(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell := "/bin/sh"
+	if _, err := os.Stat("/system/bin/sh"); err == nil {
+		shell = "/system/bin/sh"
+	}
+	spec := protocol.InstanceSpec{ID: "vm-good", Adapter: AdapterHostExec, Command: []string{shell}}
+	if _, err = a.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	a, err = NewPocketLinuxAdapter(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.StopAll(ctx)
+	if len(a.List()) != 2 {
+		t.Fatal("incomplete inventory")
+	}
+	info, ok := a.Get("vm-future")
+	if !ok || !info.SettingsBlocked || info.AutoStart || info.Status != protocol.StateFailed || info.LastError == "" {
+		t.Fatal("missing blocked status")
+	}
+	if _, err = a.Start(ctx, info.ID); err == nil {
+		t.Fatal("unexpected start")
+	}
+	if err = a.Delete(ctx, info.ID); err == nil {
+		t.Fatal("unexpected delete")
+	}
+	spec.ID = info.ID
+	if _, err = a.Create(ctx, spec); err == nil {
+		t.Fatal("unexpected replacement")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != future {
+		t.Fatal("settings changed")
+	}
+	live, err := a.Start(ctx, "vm-good")
+	if err != nil || live.Status != protocol.StateRunning || live.PID <= 0 {
+		t.Fatal("healthy guest failed", err)
+	}
+	t.Log("Secondary shell running. Blocked guest unchanged after start, delete and replacement attempts.")
+}
+
+func TestGiteaBootstrap(t *testing.T) {
+	src := t.TempDir()
+	for _, dir := range []string{"opt/gitea", "var/lib/gitea"} {
+		if err := os.MkdirAll(filepath.Join(src, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := NewPocketLinuxAdapter(PocketLinuxConfig{DataDir: t.TempDir(), RuntimeBin: "/unused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := protocol.InstanceSpec{ID: "vm-owner", Appliance: "gitea", Command: []string{"/opt/gitea/start-gitea.sh"}, RootfsSource: src}
+	if _, err = a.Create(context.Background(), spec); err == nil {
+		t.Fatal("missing password accepted")
+	}
+	const secret = "synthetic test password"
+	spec.Env = map[string]string{"DVE_INITIAL_PASSWORD": secret}
+	info, err := a.Create(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := info.Env["DVE_INITIAL_PASSWORD"]; ok {
+		t.Fatal("credential in inventory")
+	}
+	cfg, err := os.ReadFile(filepath.Join(filepath.Dir(info.RootfsPath), "config.json"))
+	if err != nil || strings.Contains(string(cfg), secret) {
+		t.Fatal("unsafe config", err)
+	}
+	f := filepath.Join(info.RootfsPath, "var/lib/gitea/.initial")
+	if b, err := os.ReadFile(f); err != nil || string(b) != secret {
+		t.Fatal("missing bootstrap")
+	}
+	if st, err := os.Stat(f); err != nil || st.Mode().Perm() != 0600 {
+		t.Fatal("unexpected bootstrap permissions")
+	}
+	launch, err := os.ReadFile(filepath.Join(info.RootfsPath, "opt/gitea/start-gitea.sh"))
+	if err != nil || !strings.Contains(string(launch), "DISABLE_REGISTRATION = true") {
+		t.Fatal("expected current launcher")
+	}
+}

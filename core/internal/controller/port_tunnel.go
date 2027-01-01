@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,11 +40,12 @@ type portTunnel struct {
 // so guest web apps (such as Gitea and llama.cpp) are served cleanly at root "/"
 // without path-prefix breakage, tunneled over the agent's outbound WebSocket http_proxy RPC.
 type PortTunnelManager struct {
-	tlsConfig *tls.Config
-	hub       *Hub
-	bindHost  string
-	portStart int
-	portEnd   int
+	controllerPort string
+	tlsConfig      *tls.Config
+	hub            *Hub
+	bindHost       string
+	portStart      int
+	portEnd        int
 
 	mu        sync.RWMutex
 	nextPort  int
@@ -90,16 +92,18 @@ func (m *PortTunnelManager) SyncNode(nodeID string, instances []protocol.Instanc
 		return
 	}
 
+	profiles := map[string]string{}
 	desired := make(map[tunnelKey]string)
 	for _, inst := range instances {
 		if inst.Status != protocol.StateRunning {
 			continue
 		}
 		for _, pm := range inst.Ports {
-			if pm.Guest <= 0 || pm.Guest > 65535 {
+			if (pm.Protocol != "" && pm.Protocol != "http") || pm.Guest <= 0 || pm.Guest > 65535 {
 				continue
 			}
 			k := tunnelKey{nodeID: nodeID, instID: inst.ID, guestPort: pm.Guest}
+			profiles[inst.ID] = inst.Appliance
 			desired[k] = pm.Name
 		}
 	}
@@ -121,7 +125,7 @@ func (m *PortTunnelManager) SyncNode(nodeID string, instances []protocol.Instanc
 	}
 
 	for k, name := range desired {
-		if err := m.openTunnelLocked(k, name); err != nil {
+		if err := m.openTunnelLocked(k, name, profiles[k.instID]); err != nil {
 			log.Printf("[proxy-port] failed to allocate port for %s/%s:%d: %v", k.nodeID, k.instID, k.guestPort, err)
 		}
 	}
@@ -138,13 +142,15 @@ func (m *PortTunnelManager) SyncInstance(nodeID string, inst protocol.InstanceIn
 		return
 	}
 
+	profiles := map[string]string{}
 	desired := make(map[tunnelKey]string)
 	if inst.Status == protocol.StateRunning {
 		for _, pm := range inst.Ports {
-			if pm.Guest <= 0 || pm.Guest > 65535 {
+			if (pm.Protocol != "" && pm.Protocol != "http") || pm.Guest <= 0 || pm.Guest > 65535 {
 				continue
 			}
 			k := tunnelKey{nodeID: nodeID, instID: inst.ID, guestPort: pm.Guest}
+			profiles[inst.ID] = inst.Appliance
 			desired[k] = pm.Name
 		}
 	}
@@ -166,7 +172,7 @@ func (m *PortTunnelManager) SyncInstance(nodeID string, inst protocol.InstanceIn
 	}
 
 	for k, name := range desired {
-		if err := m.openTunnelLocked(k, name); err != nil {
+		if err := m.openTunnelLocked(k, name, profiles[k.instID]); err != nil {
 			log.Printf("[proxy-port] failed to allocate port for %s/%s:%d: %v", k.nodeID, k.instID, k.guestPort, err)
 		}
 	}
@@ -249,6 +255,9 @@ func (m *PortTunnelManager) ServiceURLs(controllerHost, nodeID string, inst prot
 
 	urls := make(map[string]string)
 	for _, pm := range inst.Ports {
+		if pm.Protocol != "" && pm.Protocol != "http" {
+			continue
+		}
 		k := tunnelKey{nodeID: nodeID, instID: inst.ID, guestPort: pm.Guest}
 		t, ok := m.tunnels[k]
 		if !ok {
@@ -270,7 +279,7 @@ func (m *PortTunnelManager) ServiceURLs(controllerHost, nodeID string, inst prot
 	return urls
 }
 
-func (m *PortTunnelManager) openTunnelLocked(k tunnelKey, portName string) error {
+func (m *PortTunnelManager) openTunnelLocked(k tunnelKey, portName, appliance string) error {
 	span := m.portEnd - m.portStart + 1
 	if span <= 0 {
 		return fmt.Errorf("invalid proxy port range %d-%d", m.portStart, m.portEnd)
@@ -314,7 +323,7 @@ func (m *PortTunnelManager) openTunnelLocked(k tunnelKey, portName string) error
 	}
 
 	srv := &http.Server{
-		Handler:           m.newProxyHandler(k.nodeID, k.instID, k.guestPort),
+		Handler:           m.newProxyHandler(k.nodeID, k.instID, k.guestPort, appliance),
 		ReadHeaderTimeout: 15 * time.Second,
 	}
 
@@ -352,12 +361,42 @@ func closeTunnel(t *portTunnel) {
 	_ = t.ln.Close()
 }
 
-func (m *PortTunnelManager) newProxyHandler(nodeID, instID string, guestPort int) http.Handler {
+func (m *PortTunnelManager) newProxyHandler(nodeID, instID string, guestPort int, appliance string) http.Handler {
+	dashboardPort := ""
+	if (appliance == "gitea" || appliance == "pihole") && m.scheme() == "https" {
+		dashboardPort = m.controllerPort
+	}
+	localProxy := localServiceProxy(guestPort, m.scheme(), dashboardPort, appliance)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if protocol.ServicePackages[appliance].Registry != "" || appliance == "navidrome" || appliance == "adguardhome" {
+			// First-time setup grants administrator access. Require an authenticated
+			// controller session even before an initial account exists.
+			c, err := r.Cookie(sessionCookieName)
+			if err != nil {
+				http.Error(w, "Sign in to DroidVE first", http.StatusUnauthorized)
+				return
+			}
+			if _, ok := m.hub.store.ValidateSession(c.Value); !ok {
+				http.Error(w, "Sign in to DroidVE first", http.StatusUnauthorized)
+				return
+			}
+		}
+		if appliance == "pihole" && r.URL.Path == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			http.Redirect(w, r, "/admin/", http.StatusFound)
+			return
+		}
+		if m.hub.localWorker(nodeID) {
+			localProxy.ServeHTTP(w, r)
+			return
+		}
 		var body []byte
 		var err error
 		if r.Body != nil {
-			body, err = io.ReadAll(io.LimitReader(r.Body, maxProxyBodyBytes))
+			body, err = io.ReadAll(io.LimitReader(r.Body, maxProxyBodyBytes+1))
+			if len(body) > maxProxyBodyBytes {
+				http.Error(w, "request exceeds 32 MiB RPC limit", http.StatusRequestEntityTooLarge)
+				return
+			}
 			if err != nil {
 				http.Error(w, "failed reading request body", http.StatusBadRequest)
 				return
@@ -414,6 +453,9 @@ func (m *PortTunnelManager) newProxyHandler(nodeID, instID string, guestPort int
 				continue
 			}
 			for _, v := range vals {
+				if lk == "set-cookie" && !guestCookie(v) {
+					continue
+				}
 				if lk == "location" && r.Host != "" {
 					if strings.HasPrefix(v, guestOriginLoopback) {
 						v = m.scheme() + "://" + r.Host + strings.TrimPrefix(v, guestOriginLoopback)
@@ -425,6 +467,12 @@ func (m *PortTunnelManager) newProxyHandler(nodeID, instID string, guestPort int
 			}
 		}
 
+		if appliance == "pihole" {
+			piHoleDashboard(w.Header(), r, dashboardPort)
+		}
+		if appliance == "gitea" {
+			giteaDashboard(w.Header(), r, dashboardPort)
+		}
 		if proxyRes.StatusCode == 0 {
 			proxyRes.StatusCode = http.StatusOK
 		}
@@ -454,4 +502,104 @@ func stripCookieName(headerVals []string, dropName string) []string {
 		}
 	}
 	return out
+}
+
+// Only the dedicated listener for a running service can take this path.
+// Determine locality from the authenticated agent socket, never a request header.
+func (h *Hub) localWorker(id string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	a := h.agents[id]
+	if a == nil || a.conn == nil {
+		return false
+	}
+	peer, ok := a.conn.RemoteAddr().(*net.TCPAddr)
+	return ok && peer.IP.IsLoopback()
+}
+
+// Stream both directions directly on a combined controller/worker. Keep the
+// service's browser authority, but pin the transport destination to loopback.
+func localServiceProxy(port int, scheme, dashboardPort, appliance string) http.Handler {
+	target := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	return &httputil.ReverseProxy{
+		Transport: serviceTransport,
+		Rewrite: func(p *httputil.ProxyRequest) {
+			p.Out.URL.Scheme = "http"
+			p.Out.URL.Host = target
+			p.Out.URL.User = nil
+			p.Out.Host = p.In.Host
+			if appliance == "gitea" {
+				p.Out.Header.Set("Accept-Language", "en")
+			}
+			if appliance == "syncthing" {
+				p.Out.Host = target
+			}
+			p.Out.Header.Set("X-Forwarded-Host", p.In.Host)
+			p.Out.Header.Set("X-Forwarded-Proto", scheme)
+			p.Out.Header.Del("X-Forwarded-Port")
+			cookies := stripCookieName(p.Out.Header.Values("Cookie"), sessionCookieName)
+			p.Out.Header.Del("Cookie")
+			for _, v := range cookies {
+				p.Out.Header.Add("Cookie", v)
+			}
+		},
+		ModifyResponse: func(r *http.Response) error {
+			cookies := r.Header.Values("Set-Cookie")
+			r.Header.Del("Set-Cookie")
+			for _, cookie := range cookies {
+				if guestCookie(cookie) {
+					r.Header.Add("Set-Cookie", cookie)
+				}
+			}
+			if appliance == "pihole" && scheme == "https" {
+				piHoleDashboard(r.Header, r.Request, dashboardPort)
+			}
+			if appliance == "gitea" && scheme == "https" {
+				giteaDashboard(r.Header, r.Request, dashboardPort)
+			}
+			if loc, e := r.Location(); e == nil && loc.Scheme == "http" && (loc.Host == target || loc.Host == "localhost:"+strconv.Itoa(port)) && strings.HasPrefix(r.Header.Get("Location"), "http://") {
+				loc.Host = r.Request.Host
+				loc.Scheme = scheme
+				r.Header.Set("Location", loc.String())
+			}
+			return nil
+		},
+	}
+}
+
+var serviceTransport = &http.Transport{ResponseHeaderTimeout: 2 * time.Minute, IdleConnTimeout: 30 * time.Second, MaxIdleConns: 32}
+
+// Use the browser-facing socket for both local and relayed Gitea responses.
+// Keep legacy frame protection and intersect with any stricter existing CSP.
+func giteaDashboard(h http.Header, r *http.Request, port string) {
+	addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	if !ok || addr == nil || addr.IP == nil || addr.IP.IsUnspecified() || port == "" {
+		return
+	}
+	frames := h.Values("X-Frame-Options")
+	if len(frames) == 1 && strings.EqualFold(frames[0], "SAMEORIGIN") {
+		h.Add("Content-Security-Policy", "frame-ancestors 'self' https://"+net.JoinHostPort(addr.IP.String(), port))
+	}
+}
+
+// Only the authenticated, dedicated HTTPS port can host Pi-hole in DroidVE.
+// Derive the parent from the listening socket, never from client headers.
+// Retain DENY for old browsers and leave all other CSP directives intact.
+func piHoleDashboard(h http.Header, r *http.Request, port string) {
+	addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	if !ok || addr == nil || addr.IP == nil || addr.IP.IsUnspecified() || port == "" || !strings.HasPrefix(r.URL.Path, "/admin/") {
+		return
+	}
+	policies := h.Values("Content-Security-Policy")
+	if len(policies) != 1 || strings.Contains(policies[0], ",") {
+		return
+	}
+	directives := strings.Split(policies[0], ";")
+	for i, d := range directives {
+		if strings.TrimSpace(d) == "frame-ancestors 'none'" {
+			directives[i] = " frame-ancestors https://" + net.JoinHostPort(addr.IP.String(), port)
+			h.Set("Content-Security-Policy", strings.Join(directives, ";"))
+			return
+		}
+	}
 }

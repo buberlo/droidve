@@ -1,0 +1,106 @@
+<!doctype html><meta charset="utf-8"><title>DroidVE · USB desktop</title>
+<style>
+body{margin:0;background:#101b27;color:white;font:14px system-ui;text-align:center}
+header{height:48px;display:flex;align-items:center;gap:14px;padding:0 12px;background:#1a374f}
+button{color:white;background:#235578;padding:6px 12px;border:1px solid #6c93ac;border-radius:4px}
+img{max-width:100vw;max-height:calc(100dvh - 52px);touch-action:none;user-select:none;cursor:crosshair}
+main{height:calc(100dvh - 48px);display:grid;place-items:center;overflow:hidden}
+img.sideways{max-width:calc(100dvh - 52px);max-height:100vw}
+main img{grid-area:1/1;min-width:0;min-height:0}
+main{grid-template-rows:100%;grid-template-columns:100%}
+#files{position:absolute;top:48px;left:8px;z-index:1;background:#1a374f;padding:12px;max-width:90vw}
+#files button,#files select{margin:4px} #files output{display:block}
+</style>
+<header><strong>DroidVE · USB</strong><button id="back">Back</button><button id="rotate">Rotate</button><button id="full">Full screen</button><button id="toggle" hidden>Files</button><button id="close">Disconnect</button><output></output></header>
+<div id="files" hidden>
+<strong></strong> · 16 MiB maximum · New files only<br>
+<input type="file" id="file"><button id="send">Send</button><br>
+<button id="reload">Refresh</button><select aria-label="Guest files"></select><button id="receive">Save to Mac</button>
+<output></output></div>
+<main><img draggable="false" alt=""></main>
+<script>
+const token=location.hash.slice(1), screenImage=document.querySelector('img'), note=document.querySelector('output');
+history.replaceState(null,'','/');
+let turn=0,active=true,down,queue=Promise.resolve();
+async function request(path,data){
+ const response=await fetch('/'+path,{method:'POST',headers:{'X-Console':token},body:JSON.stringify(data)});
+ if(!response.ok)throw Error('Unavailable');
+ return response;
+}
+async function refresh(){
+ try{
+ const url=URL.createObjectURL(await (await request('frame')).blob());
+ if(!active){URL.revokeObjectURL(url);return}
+ URL.revokeObjectURL(screenImage.src);screenImage.src=url;
+ note.textContent='USB · Connected';
+ }catch{
+ screenImage.removeAttribute('src');note.textContent='Bring the selected app to the foreground on the tablet.';
+ }
+ if(active)setTimeout(refresh,200);
+}
+function input(data){
+ queue=queue.then(()=>active&&request('input',data)).catch(()=>note.textContent='Input unavailable');
+}
+function point(e){
+ const r=screenImage.getBoundingClientRect();
+ let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+ for(let i=0;i<turn;i++)[x,y]=[y,1-x];
+ return [Math.floor(x*screenImage.naturalWidth),Math.floor(y*screenImage.naturalHeight)];
+}
+screenImage.onpointerdown=e=>{down=point(e);screenImage.setPointerCapture(e.pointerId)};
+screenImage.onpointerup=e=>{if(down)input({points:[...down,...point(e)]});down=null};
+document.onkeydown=e=>{
+ if(!panel.hidden)return;
+ if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key!=='Shift'){e.preventDefault();input({key:e.key})}
+};
+document.querySelector('#back').onclick=()=>input({key:'Back'});
+document.querySelector('#rotate').onclick=()=>{
+ turn=(turn+1)%4;
+ screenImage.classList.toggle('sideways',turn%2===1);
+ screenImage.style.transform='rotate('+turn*90+'deg)';
+};
+document.querySelector('#full').onclick=()=>document.documentElement.requestFullscreen();
+document.querySelector('#close').onclick=()=>{active=false;location.replace('about:blank')};
+const panel=document.querySelector('#files'),toggle=document.querySelector('#toggle');
+const list=panel.querySelector('select'),statusLine=panel.querySelector('output');
+async function transfer(action,name='list',body){
+ const r=await fetch('/'+action,{method:'POST',headers:{'X-Console':token,'X-Name':name},body});
+ if(!r.ok)throw Error('Check the foreground guest, folder and filename. Existing files are preserved.');
+ return r;
+}
+async function reloadFiles(){
+ const names=await (await transfer('list')).json();
+ list.replaceChildren(...names.map(name=>new Option(name,name)));
+ document.querySelector('#receive').disabled=!names.length;
+}
+function onClick(id,fn){
+ const button=document.querySelector('#'+id);
+ button.onclick=async()=>{
+  statusLine.textContent='';
+  try{await fn()}catch(e){statusLine.textContent=e.message}
+ };
+}
+onClick('toggle',async()=>{panel.hidden=!panel.hidden;if(!panel.hidden)await reloadFiles()});
+onClick('reload',reloadFiles);
+onClick('send',async()=>{
+ const file=document.querySelector('#file').files[0];
+ if(!file||file.size>16777216||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(file.name))throw Error('Select up to 16 MiB. Use letters A–Z, digits, dot, dash or underscore. Start with a letter or digit.');
+ const hash=await (await transfer('put',file.name,file)).text();
+ statusLine.textContent='Sent · SHA-256 '+hash;
+ await reloadFiles();
+});
+onClick('receive',async()=>{
+ const name=list.value;if(!name)return;
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(await (await transfer('get',name)).blob());
+ link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+});
+if(token){
+ refresh();
+ request('options').then(r=>r.json()).then(({files})=>{
+  if(!files)return;
+  toggle.hidden=false;
+  panel.querySelector('strong').textContent=files+' · '+(files.startsWith('i')?'On My Device':'Downloads')+'/DroidVE';
+ });
+}
+</script>

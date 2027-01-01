@@ -12,6 +12,6 @@ constexpr int kGuestTrap = 0x4456;
 //   - mprotect without PROT_EXEC -> ALLOW
 //   - explicit trapped syscalls (paths, execve, fakeroot, sigsys/seccomp guard, SysV SHM) -> TRAP
 //   - everything else (read/write/futex/epoll/mmap/brk/clock_gettime/...) -> ALLOW
-void install_seccomp_and_signals();
+void install_seccomp_and_signals(bool use_guest_altstack);
 
 }  // namespace plx

@@ -1,0 +1,2 @@
+export ND_MUSICFOLDER=/srv/files ND_DATAFOLDER="$HOME" ND_ADDRESS=127.0.0.1 ND_PORT="$DVE_HTTP_PORT" ND_ENABLEINSIGHTSCOLLECTOR=false
+exec /opt/package/navidrome

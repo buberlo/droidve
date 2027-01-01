@@ -390,6 +390,12 @@ long dispatch_syscall(ucontext_t* uc) {
             }
             return result;
         }
+#if defined(__ANDROID__) && defined(__NR_accept) && defined(__NR_accept4)
+        // Android exposes accept4. A zero flags argument implements the
+        // legacy glibc accept ABI, including its blocking and fd semantics.
+        case __NR_accept:
+            return raw_syscall4(__NR_accept4, a0, a1, a2, 0);
+#endif
         case __NR_bind:
         case __NR_connect:
             return handle_unix_sockaddr(nr, static_cast<int>(a0),

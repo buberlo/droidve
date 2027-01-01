@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -31,6 +32,7 @@ func CollectHostMetrics(dataDir string) protocol.HostMetrics {
 		OS:             runtime.GOOS,
 		Arch:           runtime.GOARCH,
 		AndroidVersion: androidVer,
+		AndroidModel:   androidModel(),
 		PageSize:       os.Getpagesize(),
 		LANIP:          detectLANIP(),
 		RAMTotalMB:     ramTotal,
@@ -189,6 +191,18 @@ func detectLANIP() string {
 	}
 	return "127.0.0.1"
 }
+
+// Device model is constant across heartbeats and independent of the display name.
+var androidModel = sync.OnceValue(func() string {
+	if runtime.GOOS != "android" {
+		return ""
+	}
+	out, err := exec.Command("/system/bin/getprop", "ro.product.model").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+})
 
 func readAndroidVersion() string {
 	if raw, err := os.ReadFile("/system/build.prop"); err == nil {

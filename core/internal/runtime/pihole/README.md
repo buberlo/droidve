@@ -1,0 +1,7 @@
+# Pi-hole ARM64 development build
+
+The private Astra lab built [Pi-hole FTL v6.9.1](https://github.com/pi-hole/FTL/tree/v6.9.1) from the [release source archive](https://codeload.github.com/pi-hole/FTL/tar.gz/refs/tags/v6.9.1). The vendored executable is a separate process. See LICENSE and loopback.patch. The DNS listener rejects all addresses except 127.0.0.1. No route monitoring, device discovery, DHCP, raw LAN listener or built-in TLS is provided. Use the DroidVE gateway. The administrator password comes from the private guest file on each launch.
+
+Build in an isolated Alpine ARM64 guest with a writable $HOME/build188 directory. Place source.tar.gz, loopback.patch, build.sh and packages.sha256 there. Fetch the exact packages from Alpine v3.24/main/aarch64 (xxd from community/aarch64) into packages/. Check the manifest with sha256sum -c packages.sha256 and verify package signatures with apk verify packages/*.apk. Android disallows hard links in this guest. Use flatten.py to create the two tar archives from the identical verified files. Run sh build.sh in a fresh directory. The script verifies the source digest, applies the patch and runs the FTL integrity check. Compress build/pihole-FTL using gzip -n -9 and update the worker's pinned size and SHA-256 only after testing. The build timestamp can vary.
+
+Before public distribution assemble corresponding source and notices for all statically linked components and review redistribution terms. The development build is not release clearance.

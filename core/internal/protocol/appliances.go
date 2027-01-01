@@ -66,8 +66,10 @@ type ApplianceResources struct {
 }
 
 type ApplianceRequirements struct {
-	MinRAMMiB int  `json:"minRamMiB" yaml:"minRamMiB"`
-	Headless  bool `json:"headless" yaml:"headless"`
+	InstallFreeMiB int64 `json:"installFreeMiB,omitempty" yaml:"installFreeMiB,omitempty"`
+	DownloadBytes  int64 `json:"downloadBytes,omitempty" yaml:"downloadBytes,omitempty"`
+	MinRAMMiB      int   `json:"minRamMiB" yaml:"minRamMiB"`
+	Headless       bool  `json:"headless" yaml:"headless"`
 }
 
 type ApplianceLicense struct {
@@ -117,8 +119,20 @@ func ResolveImageURL(rawURL, arch string) string {
 }
 
 // BuiltinAppliances returns the default catalog shipped inside the controller binary.
+func linuxShell(id, name, version, url, digest string) ApplianceManifest {
+	return ApplianceManifest{APIVersion: "droidve/v1", Kind: "Appliance",
+		Metadata:  ApplianceMetadata{Name: id, DisplayName: name, Version: version, Category: "Linux", Description: "Native ARM64 Linux userspace with an interactive shell. Shares the Android host kernel."},
+		Runtime:   ApplianceRuntime{Adapter: "linux-pocketlinux", Arch: "arm64", Base: id},
+		Image:     ApplianceImage{URL: url, SHA256: digest},
+		Start:     ApplianceStart{Command: []string{"/bin/sh", "-i"}, Env: map[string]string{"TERM": "xterm-256color", "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root"}, WorkDir: "/root"},
+		Resources: ApplianceResources{MemoryTargetMiB: 256}, Requirements: ApplianceRequirements{MinRAMMiB: 512, Headless: true}}
+}
+
 func BuiltinAppliances() []ApplianceManifest {
 	return []ApplianceManifest{
+		linuxShell("alpine", "Alpine Linux", "3.25.1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz", "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964"),
+		linuxShell("ubuntu", "Ubuntu Base", "24.04.5", "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz", "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2"),
+		DroidX(),
 		{
 			APIVersion: "droidve/v1",
 			Kind:       "Appliance",
@@ -151,7 +165,7 @@ func BuiltinAppliances() []ApplianceManifest {
 				WorkDir: "/var/lib/gitea",
 			},
 			Ports: []PortMapping{
-				{Name: "http", Guest: 13001, LAN: 3000},
+				{Name: "http", Guest: 13001},
 			},
 			Volumes: []VolumeSpec{
 				{Name: "data", Path: "/var/lib/gitea"},
@@ -199,7 +213,7 @@ func BuiltinAppliances() []ApplianceManifest {
 				WorkDir: "/opt/llama.cpp",
 			},
 			Ports: []PortMapping{
-				{Name: "http", Guest: 18001, LAN: 8080},
+				{Name: "http", Guest: 18001},
 			},
 			Volumes: []VolumeSpec{
 				{Name: "models", Path: "/models"},
@@ -270,6 +284,9 @@ func BuiltinAppliances() []ApplianceManifest {
 // LoadAppliances merges built-in appliances with any YAML manifests found in dirs.
 func LoadAppliances(dirs ...string) []ApplianceManifest {
 	byName := make(map[string]ApplianceManifest)
+	for id, p := range ServicePackages {
+		byName[id] = p.Manifest()
+	}
 	for _, a := range BuiltinAppliances() {
 		byName[a.Metadata.Name] = a
 	}

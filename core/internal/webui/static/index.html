@@ -52,10 +52,18 @@
         <span class="status-pill" id="cluster-status-pill">Connecting...</span>
       </div>
       <div class="topbar-actions">
-        <button id="btn-create-guest" class="btn btn-primary">+ Create Guest</button>
-        <button id="btn-add-node" class="btn btn-secondary">+ Add Node (QR)</button>
-        <button id="btn-theme" class="btn btn-ghost" title="Toggle Dark/Light Theme">Theme</button>
-        <button id="btn-logout" class="btn btn-ghost">Logout</button>
+        <a id="host-address" title="Copy web address" href="#"></a>
+        <button id="iso-open" class="btn btn-primary">+ New Guest</button>
+        <details id="host-actions"><summary>Host ▾</summary><div>
+          <button id="open-image-store">Image Store</button>
+          <a hidden id="avf-settings" href="/host/virtualization">Virtualization</a>
+          <a hidden id="node-settings" href="/host/settings">Node settings</a>
+          <button id="btn-remote-access">Remote access</button>
+          <button id="btn-api-tokens">API tokens</button>
+          <button id="btn-add-node">Add node</button>
+          <button id="btn-theme">Toggle theme</button>
+          <button id="btn-logout">Sign out</button>
+        </div></details>
       </div>
     </header>
 
@@ -71,6 +79,7 @@
       </aside>
 
       <main class="main-panel">
+        <section id="service-space" hidden><header><strong id="service-title" style="margin-right:auto"></strong><button class="btn btn-sm" aria-pressed="false" id="service-keep" title="Keep this view open when DroidVE frees memory. Save your work before leaving the browser.">Keep open</button><button class="btn btn-sm" aria-controls="main-content" aria-expanded="false" id="service-manage">Manage</button></header></section>
         <div id="main-content" class="content-scroll"></div>
       </main>
     </div>
@@ -105,12 +114,12 @@
     </section>
   </div>
 
-  <!-- Create Guest Modal -->
-  <div id="modal-create-guest" class="modal-backdrop hidden">
+  <!-- Linux service configuration, mounted in the main panel -->
+  <div id="service-editor" class="hidden">
     <div class="modal-dialog">
       <div class="modal-header">
-        <h3>Create Guest System</h3>
-        <button class="btn-icon modal-close" data-close="modal-create-guest">&times;</button>
+        <h3>New Guest · Linux service</h3>
+        <button class="btn-icon modal-close" data-close="service-editor">&times;</button>
       </div>
       <form id="form-create-guest" class="modal-body">
         <div class="form-row">
@@ -119,7 +128,7 @@
             <select id="cg-node" required></select>
           </div>
           <div class="form-group">
-            <label for="cg-appliance">Appliance Template</label>
+            <label for="cg-appliance">Template</label>
             <select id="cg-appliance">
               <option value="">Custom Guest</option>
             </select>
@@ -131,27 +140,50 @@
             <input id="cg-name" type="text" placeholder="e.g. gitea-01" required>
           </div>
           <div class="form-group">
-            <label for="cg-adapter">Runtime Adapter</label>
-            <select id="cg-adapter">
-              <option value="linux-pocketlinux">linux-pocketlinux (Userspace Kernel)</option>
-              <option value="host-exec">host-exec (Direct Host Fallback)</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="cg-command">Start Command (space-separated)</label>
-          <input id="cg-command" type="text" placeholder="/bin/sh -i">
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="cg-rootfs">Rootfs Source (controller://, http(s)://, or local tarball)</label>
-            <input id="cg-rootfs" type="text" placeholder="controller:///api/v1/images/debian13-minimal-{arch}.tar.gz">
-          </div>
-          <div class="form-group">
             <label for="cg-mem">Memory Target (MiB)</label>
             <input id="cg-mem" type="number" value="512" min="64" step="64">
           </div>
         </div>
+        <div id="cg-plan" class="muted" role="status" hidden></div>
+        <div class="form-group" id="photo-db" hidden><label><input id="photo-db-check" type="checkbox"> Create an Immich database with pgvector</label></div>
+        <fieldset id="cg-model" hidden disabled></fieldset>
+        <div id="photo-setup" hidden><label><input id="photo-auto" type="checkbox"> Create and start dedicated PostgreSQL and Redis services with generated passwords</label></div>
+        <fieldset id="photo-deps" hidden disabled>
+          <legend>Dedicated photo services</legend>
+          <p>Start PostgreSQL with the Immich database option and a separate Redis instance first. Use dedicated credentials. Do not share production databases.</p>
+          <label>PostgreSQL port<input type="number" id="photo-pg" min="1024" max="65535" value="13212" required></label>
+          <label>Redis port<input type="number" id="photo-redis" min="1024" max="65535" value="13210" required></label>
+          <label>Redis password<input type="password" id="photo-key" minlength="16" maxlength="128" autocomplete="off" required></label>
+        </fieldset>
+        <div class="form-group" id="fb-password-group" hidden>
+          <label for="fb-password">Initial administrator password (16–128 bytes)</label>
+          <input type="password" id="fb-password" minlength="16" maxlength="128" autocomplete="new-password">
+          <small id="fb-warning">Experimental · upstream maintenance has ended. Use isolated test data only.</small>
+        </div>
+        <div id="dns-group" hidden>
+          <label for="dns-port">DNS LAN port (optional)</label>
+          <input id="dns-port" type="number" min="1024" max="65535">
+          <p>Use a trusted LAN only. Leave empty for loopback. Use a free port from 1024 to 65535. Both IPv4 TCP and UDP must be available. The default upstream is 1.1.1.1.</p>
+        </div>
+        <p id="uml-details" hidden>Arch Linux runs its own ARM64 User-Mode Linux kernel without KVM. Allow 3 GiB free for a 316 MiB download and a growing 4 GiB disk. Open Desktop for graphics or Console for a shell. Networking is off by default. The image has default accounts. Change passwords in Console before storing data.</p>
+        <div id="wine-options" hidden><label><input id="cg-web" type="checkbox"> Outbound web access · experimental</label><p>Public IPv4 destinations on ports 80 and 443 only. DNS queries go to Cloudflare at 1.1.1.1. No inbound port forwarding.</p><label><input id="cg-wine" type="checkbox"> Windows ARM64 apps with Wine 10 · experimental</label><p>Downloads 71 MiB of Debian packages. Allow 4 GiB free. Open Windows Notepad from the desktop or run <code>dve-wine notepad.exe</code> in its terminal. First launch can take several minutes. Windows itself is not installed.</p></div>
+        <details id="service-options">
+          <summary>Advanced settings</summary>
+          <div class="form-group">
+            <label for="cg-adapter">Runtime</label>
+            <select id="cg-adapter">
+              <option value="linux-pocketlinux">Native Linux</option>
+              <option value="host-exec">Direct host process</option>
+            </select>
+          </div>
+        <div class="form-group">
+          <label for="cg-command">Start Command (space-separated)</label>
+          <input id="cg-command" type="text" placeholder="/bin/sh -i">
+        </div>
+          <div class="form-group">
+            <label for="cg-rootfs">Rootfs Source (controller://, http(s)://, or local tarball)</label>
+            <input id="cg-rootfs" type="text" placeholder="controller:///api/v1/images/debian13-minimal-{arch}.tar.gz">
+          </div>
         <div class="form-row">
           <div class="form-group">
             <label for="cg-guest-port">Guest Loopback Port (optional)</label>
@@ -162,19 +194,33 @@
             <input id="cg-lan-port" type="number" placeholder="e.g. 3000">
           </div>
         </div>
+        </details>
         <div class="form-group checkbox-row">
+          <label><input id="cg-auto" type="checkbox"> Start when the worker starts</label>
           <label><input id="cg-start" type="checkbox" checked> Start guest immediately after creation</label>
         </div>
+        <div id="cg-progress" role="status" hidden></div>
         <div id="cg-error" class="alert-error hidden"></div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary modal-close" data-close="modal-create-guest">Cancel</button>
-          <button type="submit" class="btn btn-primary">Create Guest</button>
+          <button type="button" class="btn btn-secondary modal-close" data-close="service-editor">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create service</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- Add Node (QR) Modal -->
+  <div id="modal-tokens" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tokens-title">
+    <div class="modal-dialog">
+      <div class="modal-header"><h2 id="tokens-title">API tokens</h2>
+        <button class="btn-icon modal-close" aria-label="Close" data-close="modal-tokens">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>Revoking a token disconnects its consoles and stops clients that use it.</p>
+        <div id="token-list" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
   <div id="modal-pairing" class="modal-backdrop hidden">
     <div class="modal-dialog modal-wide">
       <div class="modal-header">
@@ -199,5 +245,9 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="/app.js"></script>
+  <script src="/guest-screen.js"></script>
+  <link rel="stylesheet" href="/novnc/terminal/css/xterm.css">
+  <script src="/novnc/terminal/lib/xterm.js"></script>
+  <script type="module" src="/vm.js"></script>
 </body>
 </html>

@@ -40,6 +40,7 @@ void usage() {
             "  --cwd <dir>        Initial guest directory (default: /)\n"
             "  --hostname <name>  Override guest uname nodename\n"
             "  --phone <dir>      Host directory mounted as /mnt/phone\n"
+            "  --thread-stack     Run emulation handlers on the current thread stack\n"
             "  --fakeroot <0|1>   Enable fakeroot metadata (default: 1)\n"
             "  --log <file>       Log file path\n"
             "  -v                 Verbose logging\n"
@@ -77,6 +78,7 @@ void unregister_host_rseq() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    bool use_guest_altstack = true;
     plx::g_state.fakeroot = true;
     plx::g_state.log_fd = -1;
     plx::g_state.page_size = getauxval(AT_PAGESZ);
@@ -113,6 +115,8 @@ int main(int argc, char** argv) {
             hostname = argv[++i];
         } else if (strcmp(argv[i], "--phone") == 0 && i + 1 < argc) {
             phone_arg = argv[++i];
+        } else if (strcmp(argv[i], "--thread-stack") == 0) {
+            use_guest_altstack = false;
         } else if (strcmp(argv[i], "--fakeroot") == 0 && i + 1 < argc) {
             plx::g_state.fakeroot = (atoi(argv[++i]) != 0);
         } else if (strcmp(argv[i], "--log") == 0 && i + 1 < argc) {
@@ -238,7 +242,7 @@ int main(int argc, char** argv) {
     }
 
     // Install SIGSYS handler & selective seccomp-BPF filter, then jump into ld-linux!
-    plx::install_seccomp_and_signals();
+    plx::install_seccomp_and_signals(use_guest_altstack);
     unregister_host_rseq();
     plx::plx_jump_to_guest(entry.sp, entry.pc);
 }

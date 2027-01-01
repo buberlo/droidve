@@ -17,11 +17,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/buberlo/droidve/internal/tunneladdr"
 )
 
 // ClusterTLS holds the loaded Cluster CA and Server TLS certificate.
 type ClusterTLS struct {
+	active        atomic.Pointer[tls.Certificate]
 	CACertPath    string
 	CAKeyPath     string
 	ServerCert    tls.Certificate
@@ -52,6 +56,9 @@ func EnsureClusterTLS(dataDir string) (*ClusterTLS, error) {
 			return nil, fmt.Errorf("load existing CA: %w", err)
 		}
 	} else {
+		if fileExists(caCertPath) || fileExists(caKeyPath) || fileExists(srvCertPath) || fileExists(srvKeyPath) {
+			return nil, fmt.Errorf("incomplete cluster CA, restore original certificate and key before starting")
+		}
 		var err error
 		caCert, caKey, caCertPEM, err = generateCA(caCertPath, caKeyPath)
 		if err != nil {
@@ -186,7 +193,7 @@ func generateServerCert(caCert *x509.Certificate, caKey *ecdsa.PrivateKey, certP
 		dnsNames = append(dnsNames, hn, hn+".local")
 	}
 
-	ips := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}
+	ips := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1"), net.ParseIP(tunneladdr.Dashboard)}
 	for _, ip := range LocalIPs() {
 		ips = append(ips, ip)
 	}

@@ -9,4 +9,10 @@
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:colorAccent">@color/accent_sky</item>
     </style>
+    <style name="Theme.DroidVE.Switch" parent="@style/Theme.DroidVE">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

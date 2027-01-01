@@ -26,9 +26,7 @@ const (
 var wsUpgrader = websocket.Upgrader{
 	ReadBufferSize:  8192,
 	WriteBufferSize: 8192,
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
+	CheckOrigin:     controllerOrigin,
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
@@ -441,6 +439,7 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
+		PhotoStack      bool                   `json:"photo_stack"`
 		ID              string                 `json:"id"`
 		Name            string                 `json:"name"`
 		Appliance       string                 `json:"appliance"`
@@ -489,61 +488,111 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 
 	// Merge appliance defaults when deploying from catalog.
 	if spec.Appliance != "" {
-		if app, found := s.findAppliance(spec.Appliance); found {
-			if spec.Name == "" {
-				spec.Name = fmt.Sprintf("%s-%s", app.Metadata.Name, crypto.RandomHex(2))
+		app, found := s.findAppliance(spec.Appliance)
+		if !found {
+			writeError(w, http.StatusBadRequest, "Unknown appliance. Refresh the catalog and select an available application.")
+			return
+		}
+		if spec.Name == "" {
+			spec.Name = fmt.Sprintf("%s-%s", app.Metadata.Name, crypto.RandomHex(2))
+		}
+		if spec.Adapter == "" {
+			spec.Adapter = app.Runtime.Adapter
+		}
+		if spec.Arch == "" {
+			if node.Arch != "" {
+				spec.Arch = protocol.NormalizeArch(node.Arch)
+			} else if app.Runtime.Arch != "" {
+				spec.Arch = protocol.NormalizeArch(app.Runtime.Arch)
 			}
-			if spec.Adapter == "" {
-				spec.Adapter = app.Runtime.Adapter
+		}
+		if spec.Fakeroot == nil {
+			spec.Fakeroot = app.EffectiveFakeroot()
+		}
+		if spec.RootfsSource == "" {
+			if app.Image.URL != "" {
+				spec.RootfsSource = app.Image.URL
+			} else if app.Image.Local != "" {
+				spec.RootfsSource = app.Image.Local
 			}
-			if spec.Arch == "" {
-				if node.Arch != "" {
-					spec.Arch = protocol.NormalizeArch(node.Arch)
-				} else if app.Runtime.Arch != "" {
-					spec.Arch = protocol.NormalizeArch(app.Runtime.Arch)
-				}
+		}
+		if spec.RootfsSHA256 == "" && app.Image.SHA256 != "" {
+			spec.RootfsSHA256 = app.Image.SHA256
+		}
+		if len(spec.Command) == 0 {
+			spec.Command = append([]string(nil), app.Start.Command...)
+		}
+		if len(app.Start.Env) > 0 {
+			merged := make(map[string]string, len(app.Start.Env)+len(spec.Env))
+			for k, v := range app.Start.Env {
+				merged[k] = v
 			}
-			if spec.Fakeroot == nil {
-				spec.Fakeroot = app.EffectiveFakeroot()
+			for k, v := range spec.Env {
+				merged[k] = v
 			}
-			if spec.RootfsSource == "" {
-				if app.Image.URL != "" {
-					spec.RootfsSource = app.Image.URL
-				} else if app.Image.Local != "" {
-					spec.RootfsSource = app.Image.Local
-				}
-			}
-			if spec.RootfsSHA256 == "" && app.Image.SHA256 != "" {
-				spec.RootfsSHA256 = app.Image.SHA256
-			}
-			if len(spec.Command) == 0 {
-				spec.Command = append([]string(nil), app.Start.Command...)
-			}
-			if len(app.Start.Env) > 0 {
-				merged := make(map[string]string, len(app.Start.Env)+len(spec.Env))
-				for k, v := range app.Start.Env {
-					merged[k] = v
-				}
-				for k, v := range spec.Env {
-					merged[k] = v
-				}
-				spec.Env = merged
-			}
-			if spec.WorkDir == "" {
-				spec.WorkDir = app.Start.WorkDir
-			}
-			if len(spec.Ports) == 0 {
-				spec.Ports = append([]protocol.PortMapping(nil), app.Ports...)
-			}
-			if len(spec.Volumes) == 0 {
-				spec.Volumes = append([]protocol.VolumeSpec(nil), app.Volumes...)
-			}
-			if spec.MemoryTargetMiB == 0 {
-				spec.MemoryTargetMiB = app.Resources.MemoryTargetMiB
-			}
+			spec.Env = merged
+		}
+		if spec.WorkDir == "" {
+			spec.WorkDir = app.Start.WorkDir
+		}
+		if len(spec.Ports) == 0 {
+			spec.Ports = append([]protocol.PortMapping(nil), app.Ports...)
+		}
+		if len(spec.Volumes) == 0 {
+			spec.Volumes = append([]protocol.VolumeSpec(nil), app.Volumes...)
+		}
+		if spec.MemoryTargetMiB == 0 {
+			spec.MemoryTargetMiB = app.Resources.MemoryTargetMiB
 		}
 	}
 
+	if spec.Appliance == "llama-cpp" || spec.Appliance == "gitea" {
+		if len(spec.Ports) != 1 || spec.Ports[0].Guest < 1024 || spec.Ports[0].Guest > 65535 {
+			writeError(w, 400, "Choose one valid guest port")
+			return
+		}
+		if spec.Env == nil {
+			spec.Env = map[string]string{}
+		}
+		key := "LLAMA_PORT"
+		if spec.Appliance == "gitea" {
+			initial := spec.Env["DVE_INITIAL_PASSWORD"]
+			if len(initial) < 16 || len(initial) > 128 || strings.ContainsAny(initial, "\n\r\x00") || len(spec.Command) != 1 || spec.Command[0] != "/opt/gitea/start-gitea.sh" || spec.Ports[0].LAN != 0 {
+				writeError(w, 400, "Gitea requires a 16–128 byte administrator password, the built-in launcher and no raw LAN forwarding")
+				return
+			}
+			key = "GITEA_HTTP_PORT"
+		}
+		spec.Env[key] = strconv.Itoa(spec.Ports[0].Guest)
+	}
+	if pkg, known := protocol.ServicePackages[spec.Appliance]; known {
+		if len(spec.Ports) != 1 || spec.Ports[0].Guest < 1024 || spec.Ports[0].Guest > 65535 || spec.Ports[0].LAN != 0 {
+			writeError(w, 400, "This package requires a dedicated guest port and no raw LAN forwarding")
+			return
+		}
+		if spec.Env == nil {
+			spec.Env = map[string]string{}
+		}
+		spec.Env["DVE_HTTP_PORT"] = strconv.Itoa(spec.Ports[0].Guest)
+		if pkg.Transport == "tcp" {
+			spec.Ports[0].Name = pkg.ID
+			spec.Ports[0].Protocol = "tcp"
+		}
+		if spec.Appliance == "adguardhome" || spec.Appliance == "pihole" {
+			dns := spec.Ports[0].Guest + 2151
+			if dns > 65535 {
+				writeError(w, 400, "Choose a lower HTTP port")
+				return
+			}
+			lan, _ := strconv.Atoi(spec.Env["DVE_DNS_LAN"])
+			if lan != 0 && (lan < 1024 || lan >= 65536 || lan == dns || lan == spec.Ports[0].Guest) {
+				writeError(w, 400, "Invalid DNS LAN port")
+				return
+			}
+			spec.Env["DVE_DNS_PORT"] = strconv.Itoa(dns)
+			spec.Ports = append(spec.Ports, protocol.PortMapping{Name: "dns", Protocol: "udp", Guest: dns, LAN: lan}, protocol.PortMapping{Name: "dns", Protocol: "tcp", Guest: dns, LAN: lan})
+		}
+	}
 	if spec.Arch == "" {
 		spec.Arch = targetArch
 	} else {
@@ -563,14 +612,26 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		spec.Command = []string{"/bin/sh", "-i"}
 	}
 
+	method := "create_instance"
+	if req.PhotoStack {
+		if spec.Appliance != "immich" || !req.Start {
+			writeError(w, 400, "Automatic database setup requires starting Immich")
+			return
+		}
+		method = "create_photo_stack"
+	}
 	user, _ := s.authenticateRequest(r)
 	task := s.store.StartTask(node.ID, node.Name, spec.ID, "create_instance", user)
 
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	installTimeout := 10 * time.Minute
+	if _, ok := protocol.ServicePackages[spec.Appliance]; ok {
+		installTimeout = time.Hour
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), installTimeout)
 	defer cancel()
 
 	var inst protocol.InstanceInfo
-	if err := s.hub.Call(ctx, node.ID, "create_instance", spec, &inst); err != nil {
+	if err := s.hub.Call(ctx, node.ID, method, spec, &inst); err != nil {
 		s.store.FinishTask(task.ID, "error", err.Error())
 		writeRPCError(w, err)
 		return
@@ -812,6 +873,7 @@ func (s *Server) handleConsoleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer browserWS.Close()
+	defer watchConsole(r, browserWS)()
 
 	sessionID := "con-" + crypto.RandomHex(8)
 	outCh := s.hub.RegisterConsole(sessionID)
@@ -912,7 +974,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 
 	var body []byte
 	if r.Body != nil {
-		body, err = io.ReadAll(io.LimitReader(r.Body, maxProxyBodyBytes))
+		body, err = io.ReadAll(io.LimitReader(r.Body, maxProxyBodyBytes+1))
+		if len(body) > maxProxyBodyBytes {
+			http.Error(w, "request exceeds 32 MiB RPC limit", http.StatusRequestEntityTooLarge)
+			return
+		}
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "failed reading request body")
 			return
@@ -954,6 +1020,9 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		for _, v := range vals {
+			if lk == "set-cookie" && !guestCookie(v) {
+				continue
+			}
 			if lk == "location" && strings.HasPrefix(v, "/") && !strings.HasPrefix(v, prefix) {
 				v = prefix + v
 			}
@@ -978,4 +1047,53 @@ func writeRPCError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusBadRequest, err.Error())
 	}
+}
+
+func (s *Server) handleDesktop(w http.ResponseWriter, r *http.Request) {
+	node, ok := s.resolveNode(w, r)
+	if !ok {
+		return
+	}
+	if r.Header.Get("Origin") != "https://"+r.Host || r.Header.Get("Content-Type") != "application/json" {
+		writeError(w, 403, "Use the HTTPS dashboard")
+		return
+	}
+	var p struct {
+		ID      string
+		Seq     uint32
+		Event   []int32
+		Notepad bool
+		Launch  string
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&p) != nil {
+		writeError(w, 400, "Invalid screen request")
+		return
+	}
+	p.ID = r.PathValue("id")
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	var res json.RawMessage
+	if err := s.hub.Call(ctx, node.ID, "desktop", p, &res); err != nil {
+		writeRPCError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, res)
+}
+
+func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, s.store.APITokenList())
+}
+func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request) {
+	ok, err := s.store.RevokeAPIToken(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Cannot persist token revocation")
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "Unknown API token")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

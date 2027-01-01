@@ -1,0 +1,9 @@
+LIBRARY ntdll.dll
+EXPORTS
+NtCreateEvent
+NtSetEvent
+NtWaitForSingleObject
+NtClose
+NtAllocateVirtualMemory
+NtFreeVirtualMemory
+RtlExitUserProcess

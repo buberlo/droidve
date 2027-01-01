@@ -70,11 +70,11 @@ void emit_trap_nr(BpfBuf& prog, uint32_t nr) {
 
 }  // namespace
 
-void install_seccomp_and_signals() {
+void install_seccomp_and_signals(bool use_guest_altstack) {
     // 1. Register SIGSYS using libc sigaction() BEFORE entering guest so SA_RESTORER
     //    is populated cleanly inside our static runtime binary.
     struct sigaction sa{};
-    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
+    sa.sa_flags = SA_SIGINFO | SA_NODEFER | (use_guest_altstack ? SA_ONSTACK : 0);
     sigemptyset(&sa.sa_mask);
     // Defer Go async-preemption (SIGURG) while emulating a syscall on the altstack.
     sigaddset(&sa.sa_mask, SIGURG);
@@ -150,6 +150,9 @@ void install_seccomp_and_signals() {
         __NR_mount,
         __NR_umount2,
         __NR_uname,
+#if defined(__ANDROID__) && defined(__NR_accept) && defined(__NR_accept4)
+        __NR_accept,
+#endif
         __NR_bind,
         __NR_connect,
 

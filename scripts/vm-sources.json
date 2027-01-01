@@ -1,0 +1,73 @@
+{
+  "packages": {
+    "libdw_0.197_aarch64.deb": {
+      "binary_sha256": "6c25c05cbba67671238434306ca5e55444d29c9b425600a710618a189d4f9ebb",
+      "companion": "libelf_0.197_aarch64.deb",
+      "notices": {
+        "elfutils-0.197/AUTHORS": "a12e829266d6f307c952720e80df170834f28f369e30753fae6568b7887ef90f",
+        "elfutils-0.197/COPYING": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+        "elfutils-0.197/COPYING-GPLV2": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+        "elfutils-0.197/COPYING-LGPLV3": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"
+      },
+      "patches": [
+        "configure-ac.patch",
+        "debuginfod.cxx.patch",
+        "elf_getarsym.c.patch",
+        "gelf_st_visibility.patch",
+        "lib-color.c.patch",
+        "libelfmakefile.am.patch",
+        "ranlib.c.patch",
+        "src-ar-search.patch",
+        "src-makefile-search.patch",
+        "strings.c.patch",
+        "strip.c.patch",
+        "system.h.patch"
+      ],
+      "recipe": "packages/libelf",
+      "sha256": "1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904",
+      "source": "https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2"
+    },
+    "qemu-system-aarch64-headless_1:11.1.4_aarch64.deb": {
+      "binary_sha256": "0bc8b546142793b989cebf49c2d25bd3e8939579769b34a0f938fe39194ee0a9",
+      "companion": "qemu-common_1:11.1.4_aarch64.deb",
+      "notices": {
+        "qemu-11.1.4/COPYING": "dd3ce02338c3a48abb6ba59b48809f7108a8bd242cb0cc8be90daafa30707c28",
+        "qemu-11.1.4/COPYING.LIB": "31c90ce76b6f5aab90a205851e71d5c27e31c0aa3d7017a4383b98a6fe3f1faa",
+        "qemu-11.1.4/LICENSE": "139c64b7a9ae62858ff969aae622ecfcf4f1519655bd92d2e70a1a2fb615690e"
+      },
+      "patches": [
+        "0000-android-config-support.patch",
+        "0001-fix-hardcoded-paths.patch",
+        "0002-fix-soundcard.h-location.patch",
+        "0003-fix-time_nsec-defs.patch",
+        "0004-add-missing-telldir-seekdir.patch",
+        "0005-add-missing-sigorset.patch",
+        "0006-fix-sem.h-location.patch",
+        "0007-fix-syscalls.patch",
+        "0008-fix-struct-member-conflicts.patch",
+        "0009-disable-glob.h-include.patch",
+        "0010-add-missing-arch_prctl.patch",
+        "0011-mmap_min_addr-fallback.patch",
+        "0012-force-ucs2-little-endian.patch",
+        "0013-9pfs-dont-chmod-mapfile.patch",
+        "0014-disable-signalfd.patch",
+        "0015-workaround-android-ndk-patch.patch",
+        "0016-Add-workaround-for-tagged-pointers-on-Android-12.patch",
+        "0017-shm_open.patch",
+        "0018-libnfs-fix.patch",
+        "0019-no-timespec_get.patch",
+        "0020-mlock2-use-syscall.patch",
+        "0021-no-statx-on-android.patch",
+        "0022-android-no-setid-syscalls.patch"
+      ],
+      "recipe": "packages/qemu-system-x86-64-headless",
+      "sha256": "2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458",
+      "source": "https://download.qemu.org/qemu-11.1.4.tar.xz"
+    }
+  },
+  "recipes": {
+    "revision": "c9944c13f5ee3331ef6c4584c3e874d2b9e4ae3f",
+    "sha256": "d248d4a44208f30e805b80793b7cef23535d871699a1562cde18d0fc433e176d",
+    "url": "https://codeload.github.com/termux/termux-packages/tar.gz/c9944c13f5ee3331ef6c4584c3e874d2b9e4ae3f"
+  }
+}

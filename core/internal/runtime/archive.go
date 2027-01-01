@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/buberlo/droidve/internal/guestarchive"
 )
 
 // CreateSnapshotArchive archives selected paths inside instDir into outPath (.tar.gz)
@@ -29,56 +31,7 @@ func CreateSnapshotArchive(instDir string, relPaths []string, outPath string) (s
 	gw := gzip.NewWriter(cw)
 	tw := tar.NewWriter(gw)
 
-	writeErr := func() error {
-		for _, rel := range relPaths {
-			full := filepath.Join(instDir, rel)
-			if _, err := os.Lstat(full); os.IsNotExist(err) {
-				continue
-			}
-			err := filepath.Walk(full, func(path string, info os.FileInfo, walkErr error) error {
-				if walkErr != nil {
-					return walkErr
-				}
-				arcRel, err := filepath.Rel(instDir, path)
-				if err != nil {
-					return err
-				}
-				arcRel = filepath.ToSlash(arcRel)
-
-				var linkTarget string
-				if info.Mode()&os.ModeSymlink != 0 {
-					linkTarget, err = os.Readlink(path)
-					if err != nil {
-						return err
-					}
-				}
-				hdr, err := tar.FileInfoHeader(info, linkTarget)
-				if err != nil {
-					return err
-				}
-				hdr.Name = arcRel
-				if err := tw.WriteHeader(hdr); err != nil {
-					return err
-				}
-				if info.Mode().IsRegular() {
-					src, err := os.Open(path)
-					if err != nil {
-						return err
-					}
-					_, copyErr := io.Copy(tw, src)
-					src.Close()
-					if copyErr != nil {
-						return copyErr
-					}
-				}
-				return nil
-			})
-			if err != nil {
-				return err
-			}
-		}
-		return nil
-	}()
+	writeErr := writeGuestTree(tw, instDir, relPaths)
 
 	closeErr1 := tw.Close()
 	closeErr2 := gw.Close()
@@ -275,4 +228,59 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	n, err := c.w.Write(p)
 	c.n += int64(n)
 	return n, err
+}
+
+func writeGuestTree(tw *tar.Writer, instDir string, relPaths []string) error {
+	for _, rel := range relPaths {
+		full := filepath.Join(instDir, rel)
+		if _, err := os.Lstat(full); os.IsNotExist(err) {
+			continue
+		}
+		err := filepath.Walk(full, func(path string, info os.FileInfo, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			arcRel, err := filepath.Rel(instDir, path)
+			if err != nil {
+				return err
+			}
+			arcRel = filepath.ToSlash(arcRel)
+
+			var linkTarget string
+			if info.Mode()&os.ModeSymlink != 0 {
+				linkTarget, err = os.Readlink(path)
+				if err != nil {
+					return err
+				}
+			}
+			// Stale Unix sockets have no persistent data. Services bind them again on start.
+			if info.Mode()&os.ModeSocket != 0 || (info.Mode()&os.ModeNamedPipe != 0 && guestarchive.DiagnosticPipe(arcRel)) {
+				return nil
+			}
+			hdr, err := tar.FileInfoHeader(info, linkTarget)
+			if err != nil {
+				return err
+			}
+			hdr.Name = arcRel
+			if err := tw.WriteHeader(hdr); err != nil {
+				return err
+			}
+			if info.Mode().IsRegular() {
+				src, err := os.Open(path)
+				if err != nil {
+					return err
+				}
+				_, copyErr := io.Copy(tw, src)
+				src.Close()
+				if copyErr != nil {
+					return copyErr
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -13,6 +13,13 @@ PocketNT contributors. In accordance with PocketNT ADDITIONAL-TERMS,
 this modified distribution is renamed DroidVE and has a distinct identity.
 It is independent of the upstream projects.
 
+The combined Android package also adapts the Apple guest runtime from
+tiann/iDroid v0.14.1 and the Windows application runtime from
+everettjf/PocketNT v0.3.1. DroidVE changes dated 2026-12-31 include shared
+navigation, screen sharing, input, audio and guest file exchange. Upstream
+licenses and additional terms are included in assets/licenses. The projects
+have not endorsed this build. Guest firmware is not included.
+
 runtime/setup/third_party includes the facebook/zstd v1.5.7 decoder
 (https://github.com/facebook/zstd, BSD-3-Clause or GPL-2.0).
 DroidVE uses the BSD-3-Clause option.
@@ -43,3 +50,25 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
+
+The separate ARM64 User-Mode Linux kernel and kernel stub are from the
+DroidX v0.1-beta release (https://github.com/ecooxai/droidx). The kernel
+and its patches are GPL version 2. See assets/licenses/uml/sources.json.
+DroidVE implements its own launcher. The DroidX application, artwork and
+guest disk are not bundled. The optional Arch disk downloads from upstream.
+
+The Home Assistant worker includes PyCA cryptography 50.0.2, built from
+unmodified upstream sources (Apache-2.0 OR BSD-3-Clause). The wheel includes
+its license texts. The accompanying dependency-licenses.zip contains the
+Rust dependency notices. Both are installed in the guest under /opt/ha-python.
+See core/internal/runtime/homeassistant/README.md for the source and build.
+
+For builds including the optional Android VM runtime, see
+assets/licenses/vm/components.json for package URLs, SHA-256 digests,
+archive member matches and references to bundled notice files. Termux
+license links are resolved using the pinned termux-licenses package.
+Firmware notices are also included under assets/qemu. The inventory
+identifies binary inputs and is not an offer of corresponding source.
+For libdw and qemu-system-aarch64-headless, the VM inventory also
+identifies upstream notices extracted from elfutils and QEMU releases.
+See docs/vm-testing.md for the source verification procedure.

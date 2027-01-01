@@ -141,6 +141,14 @@ func TestEndToEndControllerAndAgent(t *testing.T) {
 	// Wait until node appears online in controller
 	nodeID := waitForNodeOnline(t, client, ts.URL, "astra-test")
 
+	// An explicit catalog request must never silently become a generic shell.
+	rejected := mustRawRequest(t, client, http.MethodPost, ts.URL+"/api/v1/nodes/"+nodeID+"/instances", map[string]any{
+		"name": "typo", "appliance": " unknown-catalog-entry ", "start": true,
+	}, http.StatusBadRequest)
+	if !strings.Contains(string(rejected), "Unknown appliance") {
+		t.Fatalf("unexpected catalog rejection: %s", rejected)
+	}
+
 	// 6. Create & Start a shell guest instance via REST API
 	createRaw := mustRawRequest(t, client, http.MethodPost, ts.URL+"/api/v1/nodes/"+nodeID+"/instances", map[string]any{
 		"name":    "test-shell",

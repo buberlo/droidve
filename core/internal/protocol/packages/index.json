@@ -1,0 +1,225 @@
+[
+  {
+    "id": "syncthing",
+    "title": "Syncthing",
+    "version": "2.2.0",
+    "category": "Private Cloud",
+    "url": "https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-linux-arm64-v2.2.0.tar.gz",
+    "sha256": "b318c3e4952685cc339587a5039a704e5f6c74fe39dd734b5623306f83ae4a36",
+    "port": 13200,
+    "needsPassword": true
+  },
+  {
+    "id": "navidrome",
+    "title": "Navidrome",
+    "version": "0.66.0",
+    "category": "Media",
+    "url": "https://github.com/navidrome/navidrome/releases/download/v0.66.0/navidrome_0.66.0_linux_arm64.tar.gz",
+    "sha256": "d22225d6ecc7d2783cb00c827d8d4a302b71602beb8df1209b2339ad3f18905e",
+    "port": 13201,
+    "needsPassword": false
+  },
+  {
+    "id": "adguardhome",
+    "title": "AdGuard Home",
+    "version": "1.0.3",
+    "category": "Network",
+    "url": "https://github.com/AdguardTeam/AdGuardHome/releases/download/v1.0.3/AdGuardHome_linux_arm64.tar.gz",
+    "sha256": "87ccc0d235f4d6b1746ca173d4df9e6badda0a03ff91c499c4bf6d2df78cee45",
+    "port": 13202,
+    "needsPassword": false
+  },
+  {
+    "id": "code-server",
+    "title": "code-server",
+    "version": "4.151.0",
+    "category": "Development",
+    "url": "https://github.com/coder/code-server/releases/download/v4.151.0/code-server-4.151.0-linux-arm64.tar.gz",
+    "sha256": "c63a93feaf4f902ca3af7a0ce784777d0a0abbcfcf29376a722406696b75b4ef",
+    "port": 13203,
+    "needsPassword": true
+  },
+  {
+    "id": "photoprism",
+    "title": "PhotoPrism",
+    "version": "261223-0b3d1d45a",
+    "category": "Photos",
+    "url": "https://github.com/photoprism/photoprism/releases/download/261223-0b3d1d45a/photoprism_261223-0b3d1d45a-linux-arm64.tar.gz",
+    "sha256": "bac9feca7a729b99c6dbde4462342c7631f5eec23d69bbdc3fc6cf39a4b3c874",
+    "port": 13204,
+    "needsPassword": true,
+    "debian": [
+      "libvips42t64"
+    ]
+  },
+  {
+    "id": "filebrowser",
+    "title": "File Browser",
+    "version": "2.63.23",
+    "category": "Private Cloud",
+    "url": "https://github.com/filebrowser/filebrowser/releases/download/v2.63.23/linux-arm64-filebrowser.tar.gz",
+    "sha256": "c55b3450b6ac07ef73b5b49f0b2955a8e755100b71af1df73f9e5d25b12fd27a",
+    "port": 13002,
+    "needsPassword": true
+  },
+  {
+    "id": "redis",
+    "title": "Redis",
+    "version": "8",
+    "category": "Development",
+    "debian": [
+      "redis-server",
+      "redis-tools"
+    ],
+    "port": 13210,
+    "needsPassword": true,
+    "transport": "tcp"
+  },
+  {
+    "id": "mosquitto",
+    "title": "Mosquitto MQTT",
+    "version": "2",
+    "category": "Smart Home",
+    "debian": [
+      "mosquitto",
+      "mosquitto-clients"
+    ],
+    "port": 13211,
+    "needsPassword": true,
+    "transport": "tcp"
+  },
+  {
+    "id": "postgresql",
+    "title": "PostgreSQL",
+    "version": "17",
+    "category": "Development",
+    "debian": [
+      "postgresql-17",
+      "postgresql-17-pgvector"
+    ],
+    "port": 13212,
+    "needsPassword": true,
+    "transport": "tcp"
+  },
+  {
+    "id": "vaultwarden",
+    "title": "Vaultwarden",
+    "version": "1.38.0",
+    "category": "Security",
+    "port": 13220,
+    "needsPassword": false,
+    "registry": "registry-1.docker.io/vaultwarden/server",
+    "sha256": "7ec6641bf4360542ea5fced9b8bab8a2a1eedd8911682609f047dde979271129",
+    "download": 102098765
+  },
+  {
+    "id": "node-red",
+    "title": "Node-RED",
+    "version": "4.1.0",
+    "category": "Smart Home",
+    "port": 13221,
+    "needsPassword": false,
+    "registry": "registry-1.docker.io/nodered/node-red",
+    "sha256": "8e5b01de301f6ed192eeaf16229bc64d88473d3d0da158b265d6fdb85b05aa7c",
+    "download": 194036494
+  },
+  {
+    "id": "grafana",
+    "title": "Grafana",
+    "version": "ARM64",
+    "category": "Monitoring",
+    "port": 13222,
+    "needsPassword": true,
+    "registry": "registry-1.docker.io/grafana/grafana",
+    "sha256": "01a790ee1bdd70c45062363f641620926414ad58d3b853b2d853d389ceb446dc",
+    "download": 474655076
+  },
+  {
+    "id": "audiobookshelf",
+    "title": "Audiobookshelf",
+    "version": "3.0.1",
+    "category": "Media",
+    "port": 13223,
+    "needsPassword": false,
+    "registry": "ghcr.io/advplyr/audiobookshelf",
+    "sha256": "87296946415fd2130c0f03b6caf0a3cf77414046364a756a00d3d1fd318d3df7",
+    "download": 149561094
+  },
+  {
+    "id": "jellyfin",
+    "title": "Jellyfin",
+    "version": "12.4",
+    "category": "Media",
+    "port": 13224,
+    "needsPassword": false,
+    "registry": "registry-1.docker.io/jellyfin/jellyfin",
+    "sha256": "c9f6c6d162f8eedc7344a7c66fb4a2f1fe5c871322794ba477a38ca04add9405",
+    "download": 420333966
+  },
+  {
+    "id": "uptime-kuma",
+    "title": "Uptime Kuma",
+    "version": "2",
+    "category": "Monitoring",
+    "port": 13225,
+    "needsPassword": false,
+    "registry": "registry-1.docker.io/louislam/uptime-kuma",
+    "sha256": "a18acea15ea98e9c952c5ab0e4646ef1f43c414d309d67d314f238177f21ac66",
+    "download": 620518511
+  },
+  {
+    "id": "home-assistant",
+    "title": "Home Assistant",
+    "version": "2026.12.4",
+    "category": "Smart Home",
+    "port": 13226,
+    "needsPassword": false,
+    "registry": "ghcr.io/home-assistant/home-assistant",
+    "sha256": "f69e2ed497d2b2254c7646ee985d04c1761a290b6224b03d41bdd62f48490276",
+    "download": 678783771
+  },
+  {
+    "id": "open-webui",
+    "title": "Open WebUI",
+    "version": "main",
+    "category": "AI",
+    "port": 13227,
+    "needsPassword": false,
+    "registry": "ghcr.io/open-webui/open-webui",
+    "sha256": "6ff336baa32bce0f6cfde2fbe31a82b01ef3f2c041cc23027359c2d911766dd2",
+    "download": 1438961121
+  },
+  {
+    "id": "nextcloud",
+    "title": "Nextcloud",
+    "version": "35.0.4",
+    "category": "Private Cloud",
+    "port": 13228,
+    "needsPassword": true,
+    "registry": "registry-1.docker.io/library/nextcloud",
+    "sha256": "d118bb3d0cdb10b7a370701f50122303609069c4fc99dde204282d6355fede65",
+    "download": 508132327
+  },
+  {
+    "id": "pihole",
+    "title": "Pi-hole",
+    "version": "2026.12.0",
+    "category": "Network",
+    "port": 13229,
+    "needsPassword": true,
+    "registry": "registry-1.docker.io/pihole/pihole",
+    "sha256": "9834e31efea17a83073ad093cea1b5065610c2144738d7e64a01527baebc30c3",
+    "download": 43945938
+  },
+  {
+    "id": "immich",
+    "title": "Immich",
+    "version": "4.0.1",
+    "category": "Photos",
+    "port": 13230,
+    "needsPassword": true,
+    "registry": "ghcr.io/immich-app/immich-server",
+    "sha256": "83a62f374359ac474c24242bf402c2f77e186f1eef22674d1ffa8f6ed599c1ab",
+    "download": 412686727
+  }
+]

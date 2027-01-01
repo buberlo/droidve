@@ -8,6 +8,7 @@ export TMPDIR="${WORK_ROOT}/tmp"
 CACHE_DIR="${TMPDIR}/appliance-cache"
 mkdir -p "$CACHE_DIR"
 
+export DVE_GITEA_SCRIPT="$REPO_ROOT/core/internal/protocol/packages/gitea.sh"
 exec python3 - "$APPLIANCE_OUT" "$CACHE_DIR" "$@" <<'PY'
 import argparse
 import fcntl
@@ -236,62 +237,9 @@ def gitea(root):
     (root / "var/lib/gitea").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(binary, dest / "gitea")
     (dest / "gitea").chmod(0o755)
-    launcher(dest / "start-gitea.sh", r'''
-uid=$(id -u)
-if [ "$uid" = 0 ]; then
-    echo "Gitea refuses to run as root. Use a non-root host user and --fakeroot 0." >&2
-    exit 1
-fi
-export GITEA_WORK_DIR=/var/lib/gitea
-export HOME="$GITEA_WORK_DIR"
-cd "$GITEA_WORK_DIR"
-mkdir -p custom/conf data log repositories
-
-# Android app UIDs vary by installation. Gitea also looks up its user via NSS.
-if ! RUN_USER=$(id -un 2>/dev/null); then
-    RUN_USER=gitea
-    sed -i "s/^gitea:x:[0-9]*:[0-9]*:/gitea:x:$uid:$(id -g):/" /etc/passwd
-fi
-export USER="$RUN_USER" LOGNAME="$RUN_USER"
-config=/var/lib/gitea/custom/conf/app.ini
-if [ ! -f "$config" ]; then
-    old_umask=$(umask)
-    umask 077
-    secret=$(openssl rand -hex 32)
-    token=$(openssl rand -hex 64)
-    cat > "$config.tmp" <<EOF
-APP_NAME = DroidVE Gitea
-RUN_MODE = prod
-RUN_USER = $RUN_USER
-WORK_PATH = $GITEA_WORK_DIR
-
-[security]
-INSTALL_LOCK = true
-SECRET_KEY = $secret
-INTERNAL_TOKEN = $token
-
-[database]
-DB_TYPE = sqlite3
-PATH = /var/lib/gitea/data/gitea.db
-
-[repository]
-ROOT = /var/lib/gitea/repositories
-
-[server]
-HTTP_ADDR = 127.0.0.1
-HTTP_PORT = ${GITEA_HTTP_PORT:-13001}
-DISABLE_SSH = true
-OFFLINE_MODE = true
-
-[log]
-MODE = console
-LEVEL = Info
-EOF
-    mv "$config.tmp" "$config"
-    umask "$old_umask"
-fi
-exec /opt/gitea/gitea web --config /var/lib/gitea/custom/conf/app.ini
-''')
+    script = Path(os.environ["DVE_GITEA_SCRIPT"])
+    shutil.copyfile(script, dest / "start-gitea.sh")
+    (dest / "start-gitea.sh").chmod(0o755)
 
 
 def llama(root, tmp):

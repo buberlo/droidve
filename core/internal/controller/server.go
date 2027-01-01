@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/buberlo/droidve/internal/crypto"
@@ -39,6 +40,8 @@ type Config struct {
 
 // Server is the DroidVE central control plane + embedded Proxmox-style Web UI.
 type Server struct {
+	dashboardMu   sync.Mutex
+	access        accessSession
 	cfg           Config
 	store         *store.Store
 	hub           *Hub
@@ -121,7 +124,8 @@ func New(cfg Config) (*Server, error) {
 		if tlsInfo == nil {
 			return nil, fmt.Errorf("HTTPS guest ports require controller TLS")
 		}
-		tunnels.tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{tlsInfo.ServerCert}}
+		_, tunnels.controllerPort, _ = net.SplitHostPort(cfg.ListenAddr)
+		tunnels.tlsConfig = tlsInfo.ServerConfig()
 	}
 	hub.SetCallbacks(
 		func(nodeID string, hb protocol.HostMetrics) {
@@ -294,7 +298,14 @@ func (s *Server) buildRouter() http.Handler {
 
 	// Authenticated REST API routes
 	auth := s.requireAuth
+	mux.Handle("/api/v1/vms/", auth(newVMHost(s.cfg.DataDir)))
+	mux.Handle("GET /api/v1/auth/tokens", auth(http.HandlerFunc(s.handleListTokens)))
+	mux.Handle("DELETE /api/v1/auth/tokens/{id}", auth(http.HandlerFunc(s.handleRevokeToken)))
 	mux.Handle("POST /api/v1/auth/tokens", auth(http.HandlerFunc(s.handleCreateToken)))
+	mux.Handle("/api/v1/wireguard", auth(http.HandlerFunc(s.wireguard)))
+	mux.Handle("POST /api/v1/nodes/{node}/instances/{id}/recovery", auth(http.HandlerFunc(s.recovery)))
+	mux.Handle("GET /api/v1/dashboard", auth(http.HandlerFunc(s.dashboard)))
+	mux.Handle("PUT /api/v1/dashboard", auth(http.HandlerFunc(s.dashboard)))
 	mux.Handle("GET /api/v1/cluster/resources", auth(http.HandlerFunc(s.handleClusterResources)))
 	mux.Handle("POST /api/v1/cluster/pairing", auth(http.HandlerFunc(s.handleCreatePairing)))
 	mux.Handle("GET /api/v1/nodes", auth(http.HandlerFunc(s.handleListNodes)))
@@ -314,10 +325,15 @@ func (s *Server) buildRouter() http.Handler {
 	mux.Handle("POST /api/v1/nodes/{node}/instances/{id}/stop", auth(s.handleInstanceAction("stop_instance")))
 	mux.Handle("POST /api/v1/nodes/{node}/instances/{id}/restart", auth(s.handleInstanceAction("restart_instance")))
 	mux.Handle("POST /api/v1/nodes/{node}/instances/{id}/clone", auth(http.HandlerFunc(s.handleCloneInstance)))
+	mux.Handle("GET /api/v1/nodes/{node}/instances/{id}/snapshots/{snap}/backup", auth(http.HandlerFunc(s.downloadBackup)))
+	mux.Handle("POST /api/v1/nodes/{node}/instances/{id}/snapshots/{snap}/backup", auth(http.HandlerFunc(s.downloadBackup)))
+	mux.Handle("POST /api/v1/recovery-kit", auth(http.HandlerFunc(s.recoveryKit)))
+	mux.Handle("POST /api/v1/nodes/{node}/backups", auth(http.HandlerFunc(s.importBackup)))
 	mux.Handle("GET /api/v1/nodes/{node}/instances/{id}/snapshots", auth(http.HandlerFunc(s.handleListSnapshots)))
 	mux.Handle("POST /api/v1/nodes/{node}/instances/{id}/snapshots", auth(http.HandlerFunc(s.handleCreateSnapshot)))
 	mux.Handle("POST /api/v1/nodes/{node}/instances/{id}/snapshots/{snap}/restore", auth(http.HandlerFunc(s.handleRestoreSnapshot)))
 	mux.Handle("GET /api/v1/nodes/{node}/instances/{id}/logs", auth(http.HandlerFunc(s.handleGetLogs)))
+	mux.Handle("POST /api/v1/nodes/{node}/instances/{id}/desktop", auth(http.HandlerFunc(s.handleDesktop)))
 	mux.Handle("GET /api/v1/nodes/{node}/instances/{id}/console", auth(http.HandlerFunc(s.handleConsoleWS)))
 
 	// Reverse proxy to guest HTTP services via agent tunnel
@@ -338,30 +354,44 @@ func (s *Server) buildRouter() http.Handler {
 }
 
 func (s *Server) authenticateRequest(r *http.Request) (string, bool) {
+	user, _, ok := s.requestCredential(r)
+	return user, ok
+}
+
+// Bind an upgraded connection to the exact credential that authorized it.
+func (s *Server) requestCredential(r *http.Request) (string, string, bool) {
 	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
 		raw := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
 		if user, ok := s.store.ValidateAPIToken(raw); ok {
-			return user, true
+			return user, "bearer:" + raw, true
 		}
 	}
 	if c, err := r.Cookie(sessionCookieName); err == nil {
 		if user, ok := s.store.ValidateSession(c.Value); ok {
-			return user, true
+			return user, "cookie:" + c.Value, true
 		}
 	}
 	if qTok := r.URL.Query().Get("token"); qTok != "" {
 		if user, ok := s.store.ValidateAPIToken(qTok); ok {
-			return user, true
+			return user, "query:" + qTok, true
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := s.authenticateRequest(r); !ok {
+		if (r.Method != "GET" || r.Header.Get("Upgrade") != "") && !controllerOrigin(r) {
+			writeError(w, http.StatusForbidden, "Use the dashboard origin")
+			return
+		}
+		user, credential, ok := s.requestCredential(r)
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
+		}
+		if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			r = s.withConsoleAuth(r, user, credential)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -369,6 +399,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 
 // Run starts the HTTP(S) server, UDP discovery responder, and stale-node monitor until ctx is canceled.
 func (s *Server) Run(ctx context.Context) error {
+	defer func() { s.access.mu.Lock(); defer s.access.mu.Unlock(); s.access.close() }()
 	// Stale node offline watcher (45s threshold per docs/konzept.md)
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
@@ -386,7 +417,8 @@ func (s *Server) Run(ctx context.Context) error {
 	// UDP LAN discovery responder on port 48443
 	if s.cfg.DiscoveryPort > 0 {
 		s.discovery = &discovery.Responder{
-			Port: s.cfg.DiscoveryPort,
+			CurrentURL: func() string { return s.PublicURL(nil) },
+			Port:       s.cfg.DiscoveryPort,
 			Announcement: protocol.DiscoveryAnnouncement{
 				ClusterName:   s.store.ClusterName(),
 				ControllerURL: s.PublicURL(nil),
@@ -408,10 +440,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	if !s.cfg.PlainHTTP && s.tlsInfo != nil {
-		s.httpServer.TLSConfig = &tls.Config{
-			MinVersion:   tls.VersionTLS12,
-			Certificates: []tls.Certificate{s.tlsInfo.ServerCert},
-		}
+		s.httpServer.TLSConfig = s.tlsInfo.ServerConfig()
 	}
 
 	ln, err := net.Listen("tcp", s.cfg.ListenAddr)
@@ -419,6 +448,24 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("listen %s: %w", s.cfg.ListenAddr, err)
 	}
 
+	if s.tlsInfo != nil {
+		watch, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			ticker := time.NewTicker(5 * time.Second)
+			defer ticker.Stop()
+			for {
+				if err := s.tlsInfo.RefreshLocalIPs(); err != nil {
+					log.Printf("[controller] refresh local certificate: %v", err)
+				}
+				select {
+				case <-watch.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
 	go func() {
 		<-ctx.Done()
 		s.tunnels.CloseAll()

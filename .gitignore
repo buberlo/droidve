@@ -2,3 +2,6 @@
 
 /.droidve-work/
 /controller-data/
+/core/internal/webui/static/novnc/
+
+__pycache__/

@@ -84,6 +84,7 @@ public class DroidVeService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (ServerRecovery.busy.get() || ServerRecovery.pending(this).exists()) { stopSelf(startId); return START_NOT_STICKY; }
         String action = (intent != null && intent.getAction() != null) ? intent.getAction() : ACTION_START;
 
         if (ACTION_STOP.equals(action)) {
@@ -150,13 +151,53 @@ public class DroidVeService extends Service {
         return START_STICKY;
     }
 
+    static JSONObject mountedDrives(Context context) throws Exception {
+        JSONObject storage=new JSONObject();
+            for (File mount : context.getExternalFilesDirs("droidve-disks")) {
+                if (mount == null || !android.os.Environment.isExternalStorageRemovable(mount)
+                        || !android.os.Environment.MEDIA_MOUNTED.equals(android.os.Environment.getExternalStorageState(mount))) continue;
+                android.os.storage.StorageVolume volume = context.getSystemService(android.os.storage.StorageManager.class).getStorageVolume(mount);
+                if (volume != null && volume.getUuid() != null)
+                    storage.put("USB-" + volume.getUuid(), mount.getAbsolutePath());
+            }
+        return storage;
+    }
+
+    private File storageFile() {
+        return new File(getFilesDir(), "removable-volumes.json");
+    }
+
+    // Re-evaluate the mounted drives without restarting the controller or guests.
+    private String previousStorage;
+    private synchronized void refreshStorage() {
+        org.json.JSONObject storage = new org.json.JSONObject();
+        File target = storageFile();
+        try {
+            storage = mountedDrives(this);
+            String json = storage.toString();
+            if (json.equals(previousStorage) && target.isFile()) return;
+            File tmp = new File(target.getPath()+".tmp");
+            java.nio.file.Files.write(tmp.toPath(), json.getBytes(StandardCharsets.UTF_8));
+            android.system.Os.rename(tmp.getPath(), target.getPath());
+            previousStorage = json;
+        } catch (Exception e) {
+            previousStorage = null;
+            target.delete();
+            ensureLogBuffer(this).appendSystem("Removable storage unavailable");
+        }
+    }
+
+    private boolean notificationsScheduled;
     private void scheduleNotificationUpdates() {
+        if (notificationsScheduled) return;
+        notificationsScheduled = true;
         notifExec.scheduleWithFixedDelay(new Runnable() {
             @Override
             public void run() {
                 if (!serviceRunning || stopping) {
                     return;
                 }
+                if (isProcessAlive(controllerProc)) refreshStorage();
                 StatusClient.NodeStatus st = StatusClient.fetch();
                 int runningGuests = st.runningGuestCount();
                 String state;
@@ -209,6 +250,11 @@ public class DroidVeService extends Service {
             controllerDir.mkdirs();
             //noinspection ResultOfMethodCallIgnored
             appliancesDir.mkdirs();
+            try {
+                if (ServiceBase.seed(this, appliancesDir)) logs.appendSystem("Debian base ready for offline installation.");
+            } catch (java.io.IOException e) {
+                logs.appendSystem("Debian base unavailable. Check storage and the app package.");
+            }
             String adminPass = Prefs.getOrCreateLocalAdminPassword(this);
             if (!isProcessAlive(controllerProc)) {
                 List<String> ctrlCmd = new ArrayList<>();
@@ -333,6 +379,24 @@ public class DroidVeService extends Service {
             pb.redirectErrorStream(true);
             Map<String, String> env = pb.environment();
             if ("controller".equals(tag)) {
+                File qemu = new File(filesDir, "qemu");
+                for (String name : getAssets().list("qemu")) {
+                    File dest = new File(qemu, name.equals("en-us") ? "keymaps/en-us" : name);
+                    dest.getParentFile().mkdirs();
+                    File tmp = new File(qemu, ".part");
+                    try (java.io.InputStream in = getAssets().open("qemu/" + name);
+                         java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    android.system.Os.rename(tmp.getPath(), dest.getPath());
+                }
+                refreshStorage();
+                env.put("DROIDVE_MODULES", getFilesDir().getAbsolutePath());
+                env.put("DROIDVE_STORAGE_FILE", storageFile().getAbsolutePath());
+                env.put("DROIDVE_QEMU", qemu.getAbsolutePath());
+                env.put("DROIDVE_BIN", getApplicationInfo().nativeLibraryDir);
                 env.put("DROIDVE_ADMIN_PASSWORD", Prefs.getOrCreateLocalAdminPassword(this));
             }
             env.put("TMPDIR", tmpDir.getAbsolutePath());

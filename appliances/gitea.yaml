@@ -25,7 +25,7 @@ start:
 ports:
   - name: http
     guest: 13001
-    lan: 3000
+    lan: 0
 volumes:
   - name: data
     path: /var/lib/gitea

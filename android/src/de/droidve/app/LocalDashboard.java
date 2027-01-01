@@ -24,6 +24,22 @@ final class LocalDashboard {
         }
     }
 
+    static String serverFingerprint(Context context) {
+        try {
+            X509Certificate leaf = certificate(context, "server.crt");
+            leaf.checkValidity();
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(leaf.getEncoded());
+            StringBuilder result = new StringBuilder(95);
+            for (byte value : digest) {
+                if (result.length() > 0) result.append(':');
+                result.append(String.format(java.util.Locale.ROOT, "%02X", value & 255));
+            }
+            return result.toString();
+        } catch (Exception unavailable) {
+            return "";
+        }
+    }
+
     static HttpsURLConnection connect(Context context, String path) throws Exception {
         KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
         store.load(null, null);

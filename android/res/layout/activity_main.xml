@@ -56,6 +56,13 @@
                 android:text="Dashboard" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/server_recovery"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Server backup and recovery"
+            android:textAllCaps="false" />
+
         <!-- ==================== JOIN / FIRST-LAUNCH VIEW ==================== -->
         <LinearLayout
             android:id="@+id/view_join"

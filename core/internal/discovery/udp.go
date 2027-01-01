@@ -21,6 +21,7 @@ const (
 // Responder listens on UDP port 48443 (by default) and replies to DROIDVE_DISCOVER packets
 // with the controller URL and CA fingerprint so Android devices can auto-discover the controller on LAN.
 type Responder struct {
+	CurrentURL   func() string
 	Port         int
 	Announcement protocol.DiscoveryAnnouncement
 	conn         *net.UDPConn
@@ -53,6 +54,7 @@ func (r *Responder) Start(ctx context.Context) error {
 	}()
 
 	go func() {
+		var nextLookup time.Time
 		buf := make([]byte, 1024)
 		for {
 			n, remote, err := conn.ReadFromUDP(buf)
@@ -64,6 +66,15 @@ func (r *Responder) Start(ctx context.Context) error {
 			}
 			msg := strings.TrimSpace(string(buf[:n]))
 			if strings.HasPrefix(msg, DiscoverMagic) {
+				if r.CurrentURL != nil && time.Now().After(nextLookup) {
+					nextLookup = time.Now().Add(time.Second)
+					announcement := r.Announcement
+					announcement.ControllerURL = r.CurrentURL()
+					payload, err = json.Marshal(announcement)
+					if err != nil {
+						continue
+					}
+				}
 				if _, err := conn.WriteToUDP(payload, remote); err != nil {
 					log.Printf("[discovery] reply to %s failed: %v", remote.String(), err)
 				}

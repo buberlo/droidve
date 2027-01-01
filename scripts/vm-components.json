@@ -1,0 +1,1187 @@
+{
+  "description": "Byte matches against pinned package archives. links is generated. Companion references require separate review. This inventory does not establish redistribution permission.",
+  "files": {
+    "assets/qemu/AAVMF_CODE.secboot.fd": "655bcbc1e715200d9b4bf417fa5b06d49e2998304712bf9ac121064e278dae56",
+    "assets/qemu/AAVMF_CODE.secboot.fd.copyright": "a7540ec9d19d4160e863b0582161572853d5732610b8b16166f4913e9fda7d33",
+    "assets/qemu/AAVMF_VARS.ms.fd": "e0374868df38e5ab5a4f83c7ae812527e607837f1f61dc5d641ccc39bce97612",
+    "assets/qemu/AAVMF_VARS.ms.fd.copyright": "74038bc31926f9eae3422e3cbe6cb23a5bd9237d9fb0211c11aa508b6fe7b583",
+    "assets/qemu/OVMF_VARS_4M.ms.fd": "42ca3d90cbabb32c797f0253c26bead4bee9790f18cccf43993a88fa033ffa29",
+    "assets/qemu/bios-256k.bin": "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
+    "assets/qemu/bios-microvm.bin": "d226177d125aaf1b91e507738f4e9a0ade9474169b211751f78be08008cb394c",
+    "assets/qemu/bios.bin": "3dfd946d0c03ab0e022f84f10c3eb5f1dd507761f73e7d8067511ba35a10f776",
+    "assets/qemu/edk2-aarch64-code.fd": "47765fe344818cbc464b1c14ae658fb4b854f5c2ceffa982411731eb4865594d",
+    "assets/qemu/edk2-arm-vars.fd": "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f",
+    "assets/qemu/edk2-i386-vars.fd": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+    "assets/qemu/edk2-licenses.txt": "1ddeaed2e7d2e9ecb960bdfc1b8ee45387aff70d056d985d145949af3951657c",
+    "assets/qemu/edk2-x86_64-code.fd": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "assets/qemu/edk2-x86_64-secure-code.fd": "32807682a9e5c0e2d192ecb6077941d4be8bcfa6b9cd6e60830c3a9f48c0555a",
+    "assets/qemu/efi-e1000.rom": "f37222fcdf0481bfbaf7a16d9aaf740aeb41d3d24c187801eb6e9a628cec0fc8",
+    "assets/qemu/efi-e1000e.rom": "102c20348be2d0ebe45a77b076b31848182c2f7b4364775b6bc2ece6e97b4024",
+    "assets/qemu/efi-eepro100.rom": "2b5b55ba8afae7b5ef7116606babf60e6ceaa531c345d54542857cc3fbe3912e",
+    "assets/qemu/efi-ne2k_pci.rom": "9925e0a34547118110479d8fc4e01092a0a73e0a236416e9ff862655b46751f7",
+    "assets/qemu/efi-pcnet.rom": "71c494fde94efa9871cf43868d7e3c8f4190e406d47a5102a2a21b36ded8a162",
+    "assets/qemu/efi-rtl8139.rom": "4cdd69a7f5c6ce7aec3a3f20a034dc80e1d22aa37a739c364378952d997a32c7",
+    "assets/qemu/efi-virtio.rom": "26be36901db7f8181c306cc62bd74891d8646528965a78e40cceadba5dd7c8e7",
+    "assets/qemu/efi-vmxnet3.rom": "33e833123ad9831df94b2d623a17f91e4c779e3cb799baa97058f5972676a32a",
+    "assets/qemu/en-us": "52cf4c523e686078699ed58761c7e1443080305237a5f67a3716832570c5c8e5",
+    "assets/qemu/kvmvapic.bin": "cdf057a71b07e3b52b19cbe210bdefa59250d01a9810b960f7fe1f98eed95a27",
+    "assets/qemu/links": "19928954b4b7ff91245a364490f8ba8e5b44acaade099d4c0b64fc433aacbbb7",
+    "assets/qemu/ovmf-copyright.txt": "74038bc31926f9eae3422e3cbe6cb23a5bd9237d9fb0211c11aa508b6fe7b583",
+    "assets/qemu/pxe-e1000.rom": "981a728f95b7a01645645e9b753cfb764c9eb59266fa888ac58d7008fbb48c10",
+    "assets/qemu/pxe-eepro100.rom": "07b89a742e0f6d0e92dafe57b0f28c493436d0e1e07b7b77e728490c1f7b45dd",
+    "assets/qemu/pxe-ne2k_pci.rom": "bb9c0eaad36b9b4ce26c5f348bd05a832c8bf83ef38391db0ce9b51de8523ac7",
+    "assets/qemu/pxe-pcnet.rom": "92358396c05b3346c6bfd52bbf2a47978d0a8c6ddea932ee091a24faefbd489e",
+    "assets/qemu/pxe-rtl8139.rom": "d491351e37a50eb5a40e98a9f6b4d85010ee60fb9e64129d65ea10839287f138",
+    "assets/qemu/pxe-virtio.rom": "6994337fe07783a6233072e33771dc4f58260edc3269debe677a5227b264bfdc",
+    "assets/qemu/qboot.rom": "9b9dfc6c25740d6225625570d71cab6805cc9216e68c8932e343266daaeb8c4b",
+    "assets/qemu/vgabios-ati.bin": "f033484968c31c066c0e9fbc77127e0d41211496c7559f57076c9344885665b0",
+    "assets/qemu/vgabios-bochs-display.bin": "da07e26661279edb7935284a99f8ddfa77dbf04ddb939e4a8c7bc7e36e40cdc7",
+    "assets/qemu/vgabios-cirrus.bin": "10ecbac600620eb589f0c6d98f3f32a073d745c8a7f390b1704155d46a6b59d7",
+    "assets/qemu/vgabios-qxl.bin": "33f6e0775ff725026e6f7eba21c8a0ad816ecfe238c4923fa26e8eeaa2aa0b04",
+    "assets/qemu/vgabios-ramfb.bin": "24f6b98b2c263f3f562b1180df23e949f7dd27f194fa26aeba27f36bbf6265c6",
+    "assets/qemu/vgabios-stdvga.bin": "e8fc9e55790dbe3cb31f019a3deb57206ba6c54f5e581adb2ab2677a9d391472",
+    "assets/qemu/vgabios-virtio.bin": "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee",
+    "assets/qemu/vgabios-vmware.bin": "00bfccc4e09b832a98a727c0fa5bceaaad0556e38b7718f5a6579189abbe627b",
+    "assets/qemu/vgabios.bin": "a7ea86bb06a58ff969fd0942e73b8eae00cb58e4c90bccbd900f6a3a01f54fbb",
+    "lib/arm64-v8a/libvm_libFLAC.so.so": "cc07ce56871485f8b9a8dfb8625017c2deb73346119532059465518770420dc6",
+    "lib/arm64-v8a/libvm_libandroid-execinfo.so.so": "778fa9eaf0a6f53282af6f24d2f93f56653c008b0f6c0041b6844dbda05aae3d",
+    "lib/arm64-v8a/libvm_libandroid-shmem.so.so": "84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731",
+    "lib/arm64-v8a/libvm_libandroid-support.so.so": "739cf829511d71dafd6c67fdbb70f3f0c6048642ea2e1967790ee961fde14430",
+    "lib/arm64-v8a/libvm_libandroid-sysv-semaphore.so.so": "4b200c15306fe96b50de576395bbeb8ff7b374134dcca03cdcff73a081f392e8",
+    "lib/arm64-v8a/libvm_libargp.so.so": "6f35528f7c3ef0990a52b5e70e809c189d6693321f382a57c16fb4d5422881cc",
+    "lib/arm64-v8a/libvm_libasound.so.so": "d74e0abffcb5599132440aa8365746e669d5826736f76f50f1afad671b17b6d8",
+    "lib/arm64-v8a/libvm_libbz2.so.1.0.so": "667055cac259f6a9404a24a6e927f410e2f41141709d27d5cce0071cbf525407",
+    "lib/arm64-v8a/libvm_libc++_shared.so.so": "05bef9d3901910c3ff8ab450b03bc8b28383d363a2290f2f7b9aed7331ea6ff7",
+    "lib/arm64-v8a/libvm_libcrypto.so.4.so": "27a9916ac89b8dc5c1971d77a79675089571c3376db468f99c031b55d0293c69",
+    "lib/arm64-v8a/libvm_libcurl.so.so": "9ef525bbd18f4643bceb135c97167a78c37bc10bc8d19662e864164f3e97b8a2",
+    "lib/arm64-v8a/libvm_libdb-18.1.so.so": "dd2e85555dc9c0ea10a780f15310087f2516cbe8e1a95cc232a77a97d28fb1f3",
+    "lib/arm64-v8a/libvm_libdbus-1.so.so": "8fa00e8a0179cdbd2788bf95b42db7b7e2fc9d43e8fd9e745a203a7818bbafff",
+    "lib/arm64-v8a/libvm_libdw.so.1.so": "f7291389b131e38d6cdb04770c90b18a096e0226cfcb8169dec561c98b541903",
+    "lib/arm64-v8a/libvm_libelf.so.1.so": "ff95a1ddd72c13d1c7c1dca3ab71e0697e3484c2ddc4d4267541e1f1d3b46539",
+    "lib/arm64-v8a/libvm_libfdt.so.so": "72f0c4e5a56b9a835afae177a2effac4dc715fd021d648bc416eedc4ae77f6b9",
+    "lib/arm64-v8a/libvm_libffi.so.so": "5b58d51b757248819e2a8b643eb2316b0828ff39c9876ecf7a29dd6858006b91",
+    "lib/arm64-v8a/libvm_libgio-2.0.so.0.so": "ea250dfe8510e6b0d0728bcec54241d76474c5e78cb30d0b1665849ef04ee840",
+    "lib/arm64-v8a/libvm_libglib-2.0.so.0.so": "0e01b48170b8a9d250275a38659d7f6ac6cb9bc25e05a80275dff6d0f264001a",
+    "lib/arm64-v8a/libvm_libgmodule-2.0.so.0.so": "96a197ff42602f051d1954f91017f43d745cbc3e67e4d8d2535ee0470a508fb9",
+    "lib/arm64-v8a/libvm_libgmp.so.so": "d3a7002e8fb504301bc12278260e36eae34c81d15cf8afe72cf4a769832b6f92",
+    "lib/arm64-v8a/libvm_libgnutls.so.so": "b473e9fa5fbdbc8ad25fdf6922b83d56f79bcbd277424d6c6a348ffbcdf3ae6e",
+    "lib/arm64-v8a/libvm_libgobject-2.0.so.0.so": "93397401ab1ef1ca1e57daacce7fd2c195c0cebc1e5ee9a7a1f08f3ba75f419f",
+    "lib/arm64-v8a/libvm_libgstallocators-1.0.so.so": "70fdde08d7948b4c770565915711ccf555dd0c035aa54e7ff30f91800cfc3916",
+    "lib/arm64-v8a/libvm_libgstapp-1.0.so.so": "4a6096875b419b7195c309757a47586d638a8d1fa9cf9c012fa4842e920b1526",
+    "lib/arm64-v8a/libvm_libgstbase-1.0.so.so": "b9b13da05e2604c33b3b924acb6e91b8f5725fb4604cf67a82f5f19861e4a123",
+    "lib/arm64-v8a/libvm_libgstreamer-1.0.so.so": "c9b947e9301f7852062ccdec5daec13a215901cf0030c6eac52121e384ba3de8",
+    "lib/arm64-v8a/libvm_libgstvideo-1.0.so.so": "6d517dfafc1713a9f2e1d116452e6492b0c1bdde3161c44ca57d609dcd779589",
+    "lib/arm64-v8a/libvm_libhogweed.so.6.so": "7f1d77929c042bc5cc74b712d5264a548e5f39233ca5ee3fa06fa3f5144cd1c1",
+    "lib/arm64-v8a/libvm_libiconv.so.so": "540df15e445f9117ce757dedf54fefd93c4db34ecf2caf06ef1cb397ac6fc940",
+    "lib/arm64-v8a/libvm_libidn2.so.so": "f5efe369f31db41c3bde8629eaa7788b69f8250b512b743cdc88e648679215fd",
+    "lib/arm64-v8a/libvm_libjack.so.0.so": "ea69ad448391d91e6f8a4451c026db71f90877ee729bab1c345fb9c6ebae0f20",
+    "lib/arm64-v8a/libvm_libjpeg.so.8.so": "90f70e90cfc7ccf598d92e51355cacf33063abf039d833d84a7c628896aab2c1",
+    "lib/arm64-v8a/libvm_libjson-glib-1.0.so.so": "c7250c423e036b26211830dbe61c330a8c9c767eca446c192390a6e8fbd2f5d9",
+    "lib/arm64-v8a/libvm_liblz4.so.so": "269b70d102dba7bd79cddf3edebd440fc6228ebbddee69ece25d90fbbe24b235",
+    "lib/arm64-v8a/libvm_liblzma.so.5.so": "3a1712c46f2197d2ab37b281f4210d7e26c4d230f9cfbdb3341d392d94073438",
+    "lib/arm64-v8a/libvm_liblzo2.so.so": "6d7b994df6a156ed868dd297fd5104464192b90bd2e3c4123e8b38715eba0588",
+    "lib/arm64-v8a/libvm_libmp3lame.so.so": "ef84e3a27467217b96f86da4532f8ebe47e20649969dad59212e8a21f9001fab",
+    "lib/arm64-v8a/libvm_libmpg123.so.so": "95672cee2379c1ebc9fc8296c78f08dac600ed114310a54568e3f74edce316de",
+    "lib/arm64-v8a/libvm_libncursesw.so.6.so": "b3926cd5debc735a6625d958f9e20538445b2a94aff4cffec473038cc6894a14",
+    "lib/arm64-v8a/libvm_libnettle.so.8.so": "bf214e85b9dbd5e22f7f9f78e1d911857f99dee7796590c9515956d170bc2e4d",
+    "lib/arm64-v8a/libvm_libnghttp2.so.so": "3f75ec5cff8de4415a21cb7cd9d3969af898802985d5b92eecc53bd3b20a8f9a",
+    "lib/arm64-v8a/libvm_libnghttp3.so.so": "1cd27ea46d294683b3091ea853dcf1c77ce516aae0518b71c278e353a2d6ad68",
+    "lib/arm64-v8a/libvm_libngtcp2.so.so": "5af74a501119f3c3659d71162773c05f12349ca1bfb5a7d04184b30910fb1b0e",
+    "lib/arm64-v8a/libvm_libngtcp2_crypto_ossl.so.so": "a716c2e793a80ee17a67378d12fcf4958bee79aac2e8e9f9ebf895de58476415",
+    "lib/arm64-v8a/libvm_libogg.so.so": "bf430f65013e219a867ff927249022ee900edbd6642fa9c4f36104b7c681beaa",
+    "lib/arm64-v8a/libvm_libopus.so.so": "6afdade25e445ddbd7ed1ad077acd8445ded67f4b295585ec0e9f501ce7305c7",
+    "lib/arm64-v8a/libvm_liborc-0.4.so.so": "0ba9570812b080ee1f0994e5919154e8efdcfd09561902b71d19db6d84d10a3f",
+    "lib/arm64-v8a/libvm_libp11-kit.so.so": "4e8a28311c2a9347bb5b7c64a3548259c1582540a3ca04771803b9a0099e73cf",
+    "lib/arm64-v8a/libvm_libpcre2-8.so.so": "11777fde1b145c9efaa9302fcee088694794026673967cf1080b50e26de3fa84",
+    "lib/arm64-v8a/libvm_libpixman-1.so.so": "2659cf1698d60f653203fe4427370f5ef1985fddaebfabb7b8858a7d8c72aac0",
+    "lib/arm64-v8a/libvm_libpng16.so.so": "dc8a0ab57a3ff15b8e76248c60d6c1749915987b5803f7b7839d87ed91c9d141",
+    "lib/arm64-v8a/libvm_libpulse.so.so": "b387a683f7a9c8fde2fb2396dce8184aaa8231740467efd46d49a4b0abc373aa",
+    "lib/arm64-v8a/libvm_libpulsecommon-17.0.so.so": "e4b03fd33d52e221e9c28d24b3a7b8da3d2a9db0f927eb58dc14cbe28de350bd",
+    "lib/arm64-v8a/libvm_libsamplerate.so.so": "d141090c9cfd5067d90ccadeb3ff63daec26f5439c03358f3e49d671fac734dc",
+    "lib/arm64-v8a/libvm_libsasl2.so.so": "6896c169179ed6fb941b1f3f6ed8a22a391786e2e538ac48f69f1ca490a7b280",
+    "lib/arm64-v8a/libvm_libseccomp.so.so": "9da61b84d8d4564ede7acd3bd2490614a6ca5727cfeee97a0aebcb56ac39a9ff",
+    "lib/arm64-v8a/libvm_libslirp.so.so": "91851fd2bb82b56027ac231a26e56571d2c7cb145aec289e21130d9daf27ee2a",
+    "lib/arm64-v8a/libvm_libsndfile.so.so": "079263392fddcdd975f2d452f6fd654e26f199fda1c85e08d67fedfbb4b55825",
+    "lib/arm64-v8a/libvm_libspice-server.so.so": "cd7c5e4bcc89bb81edf6879290d242ca8c55893dbcdd7d68a5a5985374f94e14",
+    "lib/arm64-v8a/libvm_libssh.so.so": "dd185358b76c43b109a5b8332fa4fdbf375e4a56a00c4ba18910eda8a9820d29",
+    "lib/arm64-v8a/libvm_libssh2.so.so": "ce33f25a6cd5d7a134538c20d9e3ed02204395d5f9931f4ad3fc75fbf843cf40",
+    "lib/arm64-v8a/libvm_libssl.so.4.so": "a0ec81f7b318a2713c9fc6ea90e23e58e1d18c79423a6a9f70cfc0f1eacb2c7a",
+    "lib/arm64-v8a/libvm_libswtpm_libtpms.so.so": "c575978899c82884d0e9dbc73187571770e0adede291f68ca5dc5f6611b4f0b0",
+    "lib/arm64-v8a/libvm_libtasn1.so.so": "0a779648ef7ab7c8c7d17f7a1d0fc1200dd2057bc5e913469392c4c542f83239",
+    "lib/arm64-v8a/libvm_libtpms.so.so": "fdc154b9a84385059fd5e3c1d44f4502d6a61067e37045dd1894c1c9b03afd0b",
+    "lib/arm64-v8a/libvm_libunistring.so.so": "4fac876b28d1c6a4a4cfdc19d8c1ebf83c2ce145f332201d2e934796bd08a915",
+    "lib/arm64-v8a/libvm_libusb-1.0.so.so": "79ce43fc136183523c6d21da418e9dcd5aa57440efb0f1db34be09879bd27698",
+    "lib/arm64-v8a/libvm_libusbredirparser.so.so": "8536e86ddad82d7fa425a6792964c6ed29318a4c116d15dc8d25f735e13e93d1",
+    "lib/arm64-v8a/libvm_libvorbis.so.so": "8d0b6676b7ae54287021095cd2210f8241741f3cfee0702c8ecd7eb8a9474f45",
+    "lib/arm64-v8a/libvm_libvorbisenc.so.so": "5aff8bb63cd4690364629e3b6024a8eb449277259406781cac3b726160bc0e36",
+    "lib/arm64-v8a/libvm_libz.so.1.so": "df5e95e3ea1ffb8f2e0dcebfc43a6c0824b6aebec11752ad8f8764123e24f8a6",
+    "lib/arm64-v8a/libvm_libzstd.so.1.so": "ec130af1c1f89d8e6d4d3befd72490e7d0ccc04ef3934fe916d2840928647743",
+    "lib/arm64-v8a/libvm_qemu-system-aarch64.so": "41259ebd70729dff29d462a2e51cb101bc0b2b90f89a50ef1ebd51189cffa074",
+    "lib/arm64-v8a/libvm_swtpm.so": "12d35161248a1b1753d768cb8f0cb38e355a8feaae418c4dcfcc180cea2e9de8"
+  },
+  "lock_sha256": "c72527d9ffe54f93d4ab72616cb042562129622d447794f2a780d05c8be7dccf",
+  "packages": [
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libasound.so.so": [
+          "data/data/com.termux/files/usr/lib/libasound.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "34d850de4cf6a832b638a125ac2b029a46697e7a44c66f88fb388486c93314a5",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/a/alsa-lib/alsa-lib_1.2.16.1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libargp.so.so": [
+          "data/data/com.termux/files/usr/lib/libargp.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "4096bfb8cba379efc3699e94e1cee400e72c274d734b5c1ed5f274ec42003405",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/a/argp/argp_1.5.0-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libdbus-1.so.so": [
+          "data/data/com.termux/files/usr/lib/libdbus-1.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "7fdc2d7891b80504808e762e010aff221555f7e7b66ad89b3a19e56add490e1b",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/d/dbus/dbus_1.16.6_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libfdt.so.so": [
+          "data/data/com.termux/files/usr/lib/libfdt.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "a428adaccdb5af0c53698178f915ef65d23010cf9bd98d2a4447b79dba22e20d",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/d/dtc/dtc_1.8.1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libgio-2.0.so.0.so": [
+          "data/data/com.termux/files/usr/lib/libgio-2.0.so.0.9000.3"
+        ],
+        "lib/arm64-v8a/libvm_libglib-2.0.so.0.so": [
+          "data/data/com.termux/files/usr/lib/libglib-2.0.so.0.9000.3"
+        ],
+        "lib/arm64-v8a/libvm_libgmodule-2.0.so.0.so": [
+          "data/data/com.termux/files/usr/lib/libgmodule-2.0.so.0.9000.3"
+        ],
+        "lib/arm64-v8a/libvm_libgobject-2.0.so.0.so": [
+          "data/data/com.termux/files/usr/lib/libgobject-2.0.so.0.9000.3"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "f2afe9fe090f00269b8cc7dda50f786f3ba61a4214e94eb920d0c42205a10377",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/g/glib/glib_2.90.3_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libgstallocators-1.0.so.so": [
+          "data/data/com.termux/files/usr/lib/libgstallocators-1.0.so"
+        ],
+        "lib/arm64-v8a/libvm_libgstapp-1.0.so.so": [
+          "data/data/com.termux/files/usr/lib/libgstapp-1.0.so"
+        ],
+        "lib/arm64-v8a/libvm_libgstvideo-1.0.so.so": [
+          "data/data/com.termux/files/usr/lib/libgstvideo-1.0.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "d76e16e73ab735c0ebf62908d9cee6f61ad9700e50c6b5aa074714bfc6c239b3",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/g/gst-plugins-base/gst-plugins-base_1.28.10_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libgstbase-1.0.so.so": [
+          "data/data/com.termux/files/usr/lib/libgstbase-1.0.so"
+        ],
+        "lib/arm64-v8a/libvm_libgstreamer-1.0.so.so": [
+          "data/data/com.termux/files/usr/lib/libgstreamer-1.0.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "c11d8a89c1b63675d61ad17b3380b793b364a53ef0b6388f7694f6fb06a574d3",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/g/gstreamer/gstreamer_1.28.10_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libjack.so.0.so": [
+          "data/data/com.termux/files/usr/lib/libjack.so.0.1.0"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "7dbdb39e94cfe52567fb86524de3303b03eb1707c82a81a1155482ccc8e9d2e8",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/j/jack2/jack2_1.9.22-2_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libandroid-execinfo.so.so": [
+          "data/data/com.termux/files/usr/lib/libandroid-execinfo.so"
+        ]
+      },
+      "notices": [
+        "0afde45efa53467e19a3a966cd26ed6f9fae3ee8c5bcac25b922486dda5057b6.txt"
+      ],
+      "sha256": "725dd2c6da7fc96e860fcc928e18aa9fb0e85e0bdcaf4f8ce0f0654ca6860fc2",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-execinfo/libandroid-execinfo_0.1-3_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libandroid-shmem.so.so": [
+          "data/data/com.termux/files/usr/lib/libandroid-shmem.so"
+        ]
+      },
+      "notices": [
+        "0dd43abe17196b0224cb0b159819af798cd508a82a21e5870126fff4e899a7eb.txt"
+      ],
+      "sha256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libandroid-support.so.so": [
+          "data/data/com.termux/files/usr/lib/libandroid-support.so"
+        ]
+      },
+      "notices": [
+        "76fc4416b6b20b4223bee8cc5b1ab41e1066a55ee23454f857c74bfbd9c3c2d5.txt"
+      ],
+      "sha256": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libandroid-sysv-semaphore.so.so": [
+          "data/data/com.termux/files/usr/lib/libandroid-sysv-semaphore.so"
+        ]
+      },
+      "notices": [
+        "847e3e5accf5863bcce0a369c6ad93467bbe4107bf1aae9552066ad396c687d4.txt"
+      ],
+      "sha256": "c3369a92814690d56278d0455ae6df7bf2ad7678ae9543e86d1e3aa433937c69",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-sysv-semaphore/libandroid-sysv-semaphore_0.1-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libbz2.so.1.0.so": [
+          "data/data/com.termux/files/usr/lib/libbz2.so.1.0.8"
+        ]
+      },
+      "notices": [
+        "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3.txt"
+      ],
+      "sha256": "4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libc++_shared.so.so": [
+          "data/data/com.termux/files/usr/lib/libc++_shared.so"
+        ]
+      },
+      "notices": [
+        "aecb9504bcc76b4ff5e8ff1266344bb607b6bed2bfc3dd8b35233d941401d01e.txt"
+      ],
+      "sha256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libc/libc++/libc++_30_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libcurl.so.so": [
+          "data/data/com.termux/files/usr/lib/libcurl.so"
+        ]
+      },
+      "notices": [
+        "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681.txt"
+      ],
+      "sha256": "b3c1eda3d9a32abeb81086e795cddfb61d97158d3fa167b894718922e29179e0",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libc/libcurl/libcurl_8.24.0-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libdb-18.1.so.so": [
+          "data/data/com.termux/files/usr/lib/libdb-18.1.so"
+        ]
+      },
+      "notices": [
+        "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0.txt"
+      ],
+      "sha256": "60bfb4e8bed834d334806f39aae27ffc11ab819f2da2f9abb7a3b2d37970a532",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libd/libdb/libdb_18.1.40-6_aarch64.deb"
+    },
+    {
+      "companion_for_review": "libelf_0.197_aarch64.deb",
+      "files": {
+        "lib/arm64-v8a/libvm_libdw.so.1.so": [
+          "data/data/com.termux/files/usr/lib/libdw-0.197.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt",
+        "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903.txt",
+        "a12e829266d6f307c952720e80df170834f28f369e30753fae6568b7887ef90f.txt",
+        "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768.txt"
+      ],
+      "sha256": "6c25c05cbba67671238434306ca5e55444d29c9b425600a710618a189d4f9ebb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libd/libdw/libdw_0.197_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libelf.so.1.so": [
+          "data/data/com.termux/files/usr/lib/libelf-0.197.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "c47ee2eee8450274f22218307b31471b76113b2825d3c69a5fdc47180cd68c13",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libe/libelf/libelf_0.197_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libffi.so.so": [
+          "data/data/com.termux/files/usr/lib/libffi.so"
+        ]
+      },
+      "notices": [
+        "17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c.txt"
+      ],
+      "sha256": "b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libf/libffi/libffi_3.8.3_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libFLAC.so.so": [
+          "data/data/com.termux/files/usr/lib/libFLAC.so"
+        ]
+      },
+      "notices": [
+        "5df07007198989c622f5d41de8d703e7bef3d0e79d62e24332ee739a452af62a.txt",
+        "7866ee98760fc1f0156b4fe6bf530257e02be487ab3fd94e2b63799dd32d6b2c.txt",
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "203424a76bffca317fdcff792d921e9a81321abf2143500cc303917dfb38f92f",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libf/libflac/libflac_1.5.0-2_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libgmp.so.so": [
+          "data/data/com.termux/files/usr/lib/libgmp.so"
+        ]
+      },
+      "notices": [
+        "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt"
+      ],
+      "sha256": "5a3c1325638946ca212ddcb89bffb2c4459b4c90757d6e69f820e176534037fa",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libg/libgmp/libgmp_6.3.0-2_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libgnutls.so.so": [
+          "data/data/com.termux/files/usr/lib/libgnutls.so"
+        ]
+      },
+      "notices": [
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986.txt",
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "bbbf782408c4e006fab1267e75ad1f1380ecffba1075c830362566b2a6dd77f5",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libg/libgnutls/libgnutls_3.8.14_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libiconv.so.so": [
+          "data/data/com.termux/files/usr/lib/libiconv.so"
+        ]
+      },
+      "notices": [
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986.txt",
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libidn2.so.so": [
+          "data/data/com.termux/files/usr/lib/libidn2.so"
+        ]
+      },
+      "notices": [
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986.txt",
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt",
+        "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt"
+      ],
+      "sha256": "a450a1ba25759ebf78738484a3efee316c51a1fe7bafb0b01a68e2c058a91020",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libi/libidn2/libidn2_2.3.8-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libjpeg.so.8.so": [
+          "data/data/com.termux/files/usr/lib/libjpeg.so.8.3.2"
+        ]
+      },
+      "notices": [
+        "ba6bceebcba0fdd35488477c2cca8c4632ce82c74dbfbc87d886ce6fc4433579.txt"
+      ],
+      "sha256": "a158c91d6dfc13d12a4168bf7bec95e57498ed39d74bbce2f94a207005d9ee41",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libj/libjpeg-turbo/libjpeg-turbo_3.2.2_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_liblz4.so.so": [
+          "data/data/com.termux/files/usr/lib/liblz4.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "b7798db45541b223480d2552dd7ab4b7408788d12b82322c572e129ef5a3928b",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libl/liblz4/liblz4_1.12.0_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_liblzma.so.5.so": [
+          "data/data/com.termux/files/usr/lib/liblzma.so.5.8.5"
+        ]
+      },
+      "notices": [
+        "0b01625d853911cd0e2e088dcfb743261034a091bb379246cb25a14cc4c74bf1.txt",
+        "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986.txt",
+        "616a3ad264ce29b8f1cb97e53037b139d406899ca8d1f799651e17bfa09830b8.txt",
+        "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6.txt"
+      ],
+      "sha256": "941f2d822b81dd649ff921d14c024f7823ae55d9ddb085292634a9eb430b0de7",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libl/liblzma/liblzma_5.8.5_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_liblzo2.so.so": [
+          "data/data/com.termux/files/usr/lib/liblzo2.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "b8a6d232d592dcd6529589c817927cca3254f3ab40a85fce873d997ace7d1ca2",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libl/liblzo/liblzo_2.10-5_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libmp3lame.so.so": [
+          "data/data/com.termux/files/usr/lib/libmp3lame.so"
+        ]
+      },
+      "notices": [
+        "b7993225104d90ddd8024fd838faf300bea5e83d91203eab98e29512acebd69c.txt"
+      ],
+      "sha256": "a7d6c13c198f719d519e06e324436bea2f9d8dd4b3433e5acba1d8dfe744255d",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libm/libmp3lame/libmp3lame_4.1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libmpg123.so.so": [
+          "data/data/com.termux/files/usr/lib/libmpg123.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libhogweed.so.6.so": [
+          "data/data/com.termux/files/usr/lib/libhogweed.so.6.11"
+        ],
+        "lib/arm64-v8a/libvm_libnettle.so.8.so": [
+          "data/data/com.termux/files/usr/lib/libnettle.so.8.11"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt",
+        "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt"
+      ],
+      "sha256": "f2d2a84083e66beab642e88496eb16976ccdb12d1278466e687f01431db8a5fb",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libn/libnettle/libnettle_4.0+really3.10.2_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libnghttp2.so.so": [
+          "data/data/com.termux/files/usr/lib/libnghttp2.so"
+        ]
+      },
+      "notices": [
+        "6b94f3abc1aabd0c72a7c7d92a77f79dda7c8a0cb3df839a97890b4116a2de2a.txt"
+      ],
+      "sha256": "59107923beae72abd5f11fed7172b427e107aa9bff83e9a484ce68a49a1e1043",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libn/libnghttp2/libnghttp2_1.72.0_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libnghttp3.so.so": [
+          "data/data/com.termux/files/usr/lib/libnghttp3.so"
+        ]
+      },
+      "notices": [
+        "58cc3fc8c6d6cb2485ab35eb5918e849b5bf1e56522974e106d7a39a88d61dcd.txt"
+      ],
+      "sha256": "92a887d0df5ad3a725dd79d6c7c24319ca47b8e1c3d33539136bccaac17b4cfa",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libn/libnghttp3/libnghttp3_1.20.0_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libngtcp2.so.so": [
+          "data/data/com.termux/files/usr/lib/libngtcp2.so"
+        ],
+        "lib/arm64-v8a/libvm_libngtcp2_crypto_ossl.so.so": [
+          "data/data/com.termux/files/usr/lib/libngtcp2_crypto_ossl.so"
+        ]
+      },
+      "notices": [
+        "542dd526d2ea23565f0571cc68df6f05ed11248a90ff0f32de19d8ba589db513.txt"
+      ],
+      "sha256": "a5a6697fb3c4f7b69fd56f389f7a833ded929fffd49f28552c9564e7d735c493",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libn/libngtcp2/libngtcp2_1.27.1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libogg.so.so": [
+          "data/data/com.termux/files/usr/lib/libogg.so"
+        ]
+      },
+      "notices": [
+        "d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814.txt"
+      ],
+      "sha256": "4f1700a532f251ad3600f44f88cd764f1f6b0542d3343391117944b47a92802d",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libopus.so.so": [
+          "data/data/com.termux/files/usr/lib/libopus.so"
+        ]
+      },
+      "notices": [
+        "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551.txt"
+      ],
+      "sha256": "005a9335ce0ec0f510bbe6e0229c901d6f920cc375fcda56461e96cef70f8ff0",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libo/libopus/libopus_1.6.1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_liborc-0.4.so.so": [
+          "data/data/com.termux/files/usr/lib/liborc-0.4.so"
+        ]
+      },
+      "notices": [
+        "4f5dabb1b44bb6fc5cd53820b1f103147ad61b395a57903991325bd1b85d97bf.txt"
+      ],
+      "sha256": "dee3318c3ad68cc437d6808c3f88ae89b381f4dc3b81f818f5066274924e02d3",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libo/liborc/liborc_0.4.44_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libpixman-1.so.so": [
+          "data/data/com.termux/files/usr/lib/libpixman-1.so"
+        ]
+      },
+      "notices": [
+        "fac9270f0987b96ff4533fca3548c633e02083cbba4a0172a3b149b2e4019793.txt"
+      ],
+      "sha256": "364b8c82ff68f8513930e5d413459fb7c52eccc7ba75a97a8c5a38760eee8d33",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libp/libpixman/libpixman_0.46.4-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libpng16.so.so": [
+          "data/data/com.termux/files/usr/lib/libpng16.so"
+        ]
+      },
+      "notices": [
+        "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526.txt"
+      ],
+      "sha256": "32d61f0b1a60cf7283aa3a80e288737493df2c6b84c8c749606b77c94a10f2b2",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libp/libpng/libpng_1.6.59_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libsamplerate.so.so": [
+          "data/data/com.termux/files/usr/lib/libsamplerate.so"
+        ]
+      },
+      "notices": [
+        "2c1f76ce2effdddb425018405d5690c0b1ab4e6976e35296b0a6db65c5e1a55d.txt",
+        "9722032e4b5684f0ecd399480183a9029623636add1e9515621defaf8dbcf3ed.txt"
+      ],
+      "sha256": "521d46cc49557c00b2d5c107da1f86f0cdda8a3a3b84bd9958bd7fc52bec2dae",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsamplerate/libsamplerate_0.2.2-4_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libsasl2.so.so": [
+          "data/data/com.termux/files/usr/lib/libsasl2.so"
+        ]
+      },
+      "notices": [
+        "9d6e5d1632140a6c135b251260953650d17d87cd1124f87aaf72192aa4580d4b.txt"
+      ],
+      "sha256": "6d983f0de30ddddac6afe27d60ae4d4404b553af4c834eb8d57b6740cef0bfe8",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsasl/libsasl_2.1.28-4_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libslirp.so.so": [
+          "data/data/com.termux/files/usr/lib/libslirp.so"
+        ]
+      },
+      "notices": [
+        "51f17bd7051622101fd3ce477ba3eca5e8f0705a523f3426dfbbddf9973a80bd.txt",
+        "5e81ad3841c9073bee91f65c8c74fdc4b67d1f6742cd35fbd22039bb1e920818.txt"
+      ],
+      "sha256": "ffeed0c9aa4f2f48c69f7d6fc882b90c8a060518be6a923c06beff854df5e951",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libslirp/libslirp_4.9.9_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libsndfile.so.so": [
+          "data/data/com.termux/files/usr/lib/libsndfile.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "1e1fb77b14ec26f3ff6ded069e9ec816ab7535ae5d074122c6727b0f59d8aff3",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libsndfile/libsndfile_1.2.2-3_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libspice-server.so.so": [
+          "data/data/com.termux/files/usr/lib/libspice-server.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "3bd6ce8c0bfd5809be377ec29a534131618e4b129997e1889c7f0dfe7d03b4ae",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libspice-server/libspice-server_0.16.0-2_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libssh.so.so": [
+          "data/data/com.termux/files/usr/lib/libssh.so"
+        ]
+      },
+      "notices": [
+        "1656186e951db1c010a8485481fa94587f7e53a26d24976bef97945ad0c4df5a.txt"
+      ],
+      "sha256": "daf76878131226ab94e0c8227caa81373f3e3e92735fd48ef963bb412e02e5f6",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libssh/libssh_0.12.2-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libssh2.so.so": [
+          "data/data/com.termux/files/usr/lib/libssh2.so"
+        ]
+      },
+      "notices": [
+        "f7f9633cf9ff2f1333f3d7ce46973a8716a4d2a2815ad56f30d437d5fea7bafe.txt"
+      ],
+      "sha256": "7116d89d473ea508412204f9ee3cb318274bacd96b49218b3d4193778aa3e0f8",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libssh2/libssh2_1.11.1-3_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libtasn1.so.so": [
+          "data/data/com.termux/files/usr/lib/libtasn1.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "1d02de3a7e5ef4ff7d893597091176b8ddf135f1ddfacff951f76c18711a7342",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libt/libtasn1/libtasn1_4.21.0_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libunistring.so.so": [
+          "data/data/com.termux/files/usr/lib/libunistring.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt",
+        "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt"
+      ],
+      "sha256": "8853ca1421d6472046a0683d53084b26db1caa50a3aa2bf6422a1276c7dba69b",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libu/libunistring/libunistring_1.5_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libusb-1.0.so.so": [
+          "data/data/com.termux/files/usr/lib/libusb-1.0.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "b8db930e478bf30e91a709da9ad2560b600a30ab2c0afd05d611b5d962a21b31",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libu/libusb/libusb_1.0.30_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libusbredirparser.so.so": [
+          "data/data/com.termux/files/usr/lib/libusbredirparser.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt",
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "30577db7759dbc165b82ed089426da192e4eb278ea204e1216fe34e386b705c3",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libu/libusbredir/libusbredir_0.15.0_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libvorbis.so.so": [
+          "data/data/com.termux/files/usr/lib/libvorbis.so"
+        ],
+        "lib/arm64-v8a/libvm_libvorbisenc.so.so": [
+          "data/data/com.termux/files/usr/lib/libvorbisenc.so"
+        ]
+      },
+      "notices": [
+        "ec1815db59fcd302846df949d7424876cb2e2dc5ed1606c5fb0b36787b1cf43a.txt"
+      ],
+      "sha256": "6bfd70c4b570b85594bd06116b75a6f8109ec58cbc123e938b630a6eefdedf4e",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libv/libvorbis/libvorbis_1.3.7-4_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libncursesw.so.6.so": [
+          "data/data/com.termux/files/usr/lib/libncursesw.so.6.5"
+        ]
+      },
+      "notices": [
+        "708999f95527e1ffa670c6fce288c6c600cb477dd04afcc1171422b3dd4ee226.txt"
+      ],
+      "sha256": "117239b4b6c9b759c558ef59951084213645a247d6cb3069288e3d76d8a61d57",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libcrypto.so.4.so": [
+          "data/data/com.termux/files/usr/lib/libcrypto.so.4"
+        ],
+        "lib/arm64-v8a/libvm_libssl.so.4.so": [
+          "data/data/com.termux/files/usr/lib/libssl.so.4"
+        ]
+      },
+      "notices": [
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30.txt"
+      ],
+      "sha256": "7fc9cc8ce4e8212cabb70d782dbfdebffab1a42a5f9aee15b706be19e51a5368",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/o/openssl/openssl_1:4.1.1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libp11-kit.so.so": [
+          "data/data/com.termux/files/usr/lib/libp11-kit.so"
+        ]
+      },
+      "notices": [
+        "2e1ba993904df807a10c3eda1e5c272338edc35674b679773a8b3ad460731054.txt"
+      ],
+      "sha256": "e6a305edbfcf6a907bd1f09bedbcbbb06ca7784116300bd297a769c971595424",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/p/p11-kit/p11-kit_0.26.6_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libpcre2-8.so.so": [
+          "data/data/com.termux/files/usr/lib/libpcre2-8.so"
+        ]
+      },
+      "notices": [
+        "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811.txt"
+      ],
+      "sha256": "969ac071b689f7b18aff3443270be8ad87d10c55378de7d0acae86399fb292ee",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/p/pcre2/pcre2_10.50_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libpulse.so.so": [
+          "data/data/com.termux/files/usr/lib/libpulse.so"
+        ],
+        "lib/arm64-v8a/libvm_libpulsecommon-17.0.so.so": [
+          "data/data/com.termux/files/usr/lib/pulseaudio/libpulsecommon-17.0.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "4e110e32007fee5aaf67cfa2f35ae67c11ed53f45da857d0def426e2ca66f8c8",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/p/pulseaudio/pulseaudio_17.0-5_aarch64.deb"
+    },
+    {
+      "files": {
+        "assets/qemu/bios-256k.bin": [
+          "data/data/com.termux/files/usr/share/qemu/bios-256k.bin"
+        ],
+        "assets/qemu/bios-microvm.bin": [
+          "data/data/com.termux/files/usr/share/qemu/bios-microvm.bin"
+        ],
+        "assets/qemu/bios.bin": [
+          "data/data/com.termux/files/usr/share/qemu/bios.bin"
+        ],
+        "assets/qemu/edk2-aarch64-code.fd": [
+          "data/data/com.termux/files/usr/share/qemu/edk2-aarch64-code.fd"
+        ],
+        "assets/qemu/edk2-arm-vars.fd": [
+          "data/data/com.termux/files/usr/share/qemu/edk2-arm-vars.fd"
+        ],
+        "assets/qemu/edk2-i386-vars.fd": [
+          "data/data/com.termux/files/usr/share/qemu/edk2-i386-vars.fd"
+        ],
+        "assets/qemu/edk2-licenses.txt": [
+          "data/data/com.termux/files/usr/share/qemu/edk2-licenses.txt"
+        ],
+        "assets/qemu/edk2-x86_64-code.fd": [
+          "data/data/com.termux/files/usr/share/qemu/edk2-x86_64-code.fd"
+        ],
+        "assets/qemu/edk2-x86_64-secure-code.fd": [
+          "data/data/com.termux/files/usr/share/qemu/edk2-x86_64-secure-code.fd"
+        ],
+        "assets/qemu/efi-e1000.rom": [
+          "data/data/com.termux/files/usr/share/qemu/efi-e1000.rom"
+        ],
+        "assets/qemu/efi-e1000e.rom": [
+          "data/data/com.termux/files/usr/share/qemu/efi-e1000e.rom"
+        ],
+        "assets/qemu/efi-eepro100.rom": [
+          "data/data/com.termux/files/usr/share/qemu/efi-eepro100.rom"
+        ],
+        "assets/qemu/efi-ne2k_pci.rom": [
+          "data/data/com.termux/files/usr/share/qemu/efi-ne2k_pci.rom"
+        ],
+        "assets/qemu/efi-pcnet.rom": [
+          "data/data/com.termux/files/usr/share/qemu/efi-pcnet.rom"
+        ],
+        "assets/qemu/efi-rtl8139.rom": [
+          "data/data/com.termux/files/usr/share/qemu/efi-rtl8139.rom"
+        ],
+        "assets/qemu/efi-virtio.rom": [
+          "data/data/com.termux/files/usr/share/qemu/efi-virtio.rom"
+        ],
+        "assets/qemu/efi-vmxnet3.rom": [
+          "data/data/com.termux/files/usr/share/qemu/efi-vmxnet3.rom"
+        ],
+        "assets/qemu/en-us": [
+          "data/data/com.termux/files/usr/share/qemu/keymaps/en-us"
+        ],
+        "assets/qemu/kvmvapic.bin": [
+          "data/data/com.termux/files/usr/share/qemu/kvmvapic.bin"
+        ],
+        "assets/qemu/pxe-e1000.rom": [
+          "data/data/com.termux/files/usr/share/qemu/pxe-e1000.rom"
+        ],
+        "assets/qemu/pxe-eepro100.rom": [
+          "data/data/com.termux/files/usr/share/qemu/pxe-eepro100.rom"
+        ],
+        "assets/qemu/pxe-ne2k_pci.rom": [
+          "data/data/com.termux/files/usr/share/qemu/pxe-ne2k_pci.rom"
+        ],
+        "assets/qemu/pxe-pcnet.rom": [
+          "data/data/com.termux/files/usr/share/qemu/pxe-pcnet.rom"
+        ],
+        "assets/qemu/pxe-rtl8139.rom": [
+          "data/data/com.termux/files/usr/share/qemu/pxe-rtl8139.rom"
+        ],
+        "assets/qemu/pxe-virtio.rom": [
+          "data/data/com.termux/files/usr/share/qemu/pxe-virtio.rom"
+        ],
+        "assets/qemu/qboot.rom": [
+          "data/data/com.termux/files/usr/share/qemu/qboot.rom"
+        ],
+        "assets/qemu/vgabios-ati.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios-ati.bin"
+        ],
+        "assets/qemu/vgabios-bochs-display.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios-bochs-display.bin"
+        ],
+        "assets/qemu/vgabios-cirrus.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios-cirrus.bin"
+        ],
+        "assets/qemu/vgabios-qxl.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios-qxl.bin"
+        ],
+        "assets/qemu/vgabios-ramfb.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios-ramfb.bin"
+        ],
+        "assets/qemu/vgabios-stdvga.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios-stdvga.bin"
+        ],
+        "assets/qemu/vgabios-virtio.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios-virtio.bin"
+        ],
+        "assets/qemu/vgabios-vmware.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios-vmware.bin"
+        ],
+        "assets/qemu/vgabios.bin": [
+          "data/data/com.termux/files/usr/share/qemu/vgabios.bin"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "0e20a962c928a179fb1e580fb1a66070397186e3d5e26e578c45088f0a6c8690",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/q/qemu-common/qemu-common_1:11.1.4_aarch64.deb"
+    },
+    {
+      "companion_for_review": "qemu-common_1:11.1.4_aarch64.deb",
+      "files": {
+        "lib/arm64-v8a/libvm_qemu-system-aarch64.so": [
+          "data/data/com.termux/files/usr/bin/qemu-system-aarch64"
+        ]
+      },
+      "notices": [
+        "139c64b7a9ae62858ff969aae622ecfcf4f1519655bd92d2e70a1a2fb615690e.txt",
+        "31c90ce76b6f5aab90a205851e71d5c27e31c0aa3d7017a4383b98a6fe3f1faa.txt",
+        "dd3ce02338c3a48abb6ba59b48809f7108a8bd242cb0cc8be90daafa30707c28.txt"
+      ],
+      "sha256": "0bc8b546142793b989cebf49c2d25bd3e8939579769b34a0f938fe39194ee0a9",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/q/qemu-system-aarch64-headless/qemu-system-aarch64-headless_1:11.1.4_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libz.so.1.so": [
+          "data/data/com.termux/files/usr/lib/libz.so.1.4"
+        ]
+      },
+      "notices": [
+        "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2.txt"
+      ],
+      "sha256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/z/zlib/zlib_1.4_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libzstd.so.1.so": [
+          "data/data/com.termux/files/usr/lib/libzstd.so.1.6.0"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/z/zstd/zstd_1.6.0_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libjson-glib-1.0.so.so": [
+          "data/data/com.termux/files/usr/lib/libjson-glib-1.0.so"
+        ]
+      },
+      "notices": [
+        "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643.txt"
+      ],
+      "sha256": "d8904abf3c80fc8712680385fb67ca04ba6c6e734772a0fd11dd22913b6cc130",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/j/json-glib/json-glib_1.10.8_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libseccomp.so.so": [
+          "data/data/com.termux/files/usr/lib/libseccomp.so"
+        ]
+      },
+      "notices": [
+        "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551.txt"
+      ],
+      "sha256": "4784392cabe10068defe8279de31e9d456ba45558f273cdd76889bff9447aab8",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libs/libseccomp/libseccomp_2.6.2_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libtpms.so.so": [
+          "data/data/com.termux/files/usr/lib/libtpms.so"
+        ]
+      },
+      "notices": [
+        "82f1e6bae374bb6a9d4f4596767fd33e499718d560de140fd9f3d402cc5e41fb.txt"
+      ],
+      "sha256": "ce8a941e9ee5b15db4452038506b26b6aceb68e52874a07dc32ff5c00e69c375",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libt/libtpms/libtpms_0.10.3-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "lib/arm64-v8a/libvm_libswtpm_libtpms.so.so": [
+          "data/data/com.termux/files/usr/lib/swtpm/libswtpm_libtpms.so"
+        ],
+        "lib/arm64-v8a/libvm_swtpm.so": [
+          "data/data/com.termux/files/usr/bin/swtpm"
+        ]
+      },
+      "notices": [
+        "19d27d6e96d07022e5e688f75c974f1ceb9aae9e90e0fccae68666d02099cc4b.txt",
+        "83ed763ffa42ebe8d4fd51110e8516a5aab6767e7d55b755101c18374ff0b0ac.txt"
+      ],
+      "sha256": "95bab8a378fc2fdecd163113d4091b5f6c01c21225771935a186ecf781220a10",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/s/swtpm/swtpm_0.10.2-1_aarch64.deb"
+    },
+    {
+      "files": {
+        "assets/qemu/AAVMF_VARS.ms.fd": [
+          "usr/share/AAVMF/AAVMF_VARS.ms.fd"
+        ],
+        "assets/qemu/AAVMF_VARS.ms.fd.copyright": [
+          "usr/share/doc/qemu-efi-aarch64/copyright"
+        ],
+        "assets/qemu/edk2-arm-vars.fd": [
+          "usr/share/AAVMF/AAVMF_VARS.fd"
+        ],
+        "assets/qemu/ovmf-copyright.txt": [
+          "usr/share/doc/qemu-efi-aarch64/copyright"
+        ]
+      },
+      "notices": [
+        "74038bc31926f9eae3422e3cbe6cb23a5bd9237d9fb0211c11aa508b6fe7b583.txt"
+      ],
+      "sha256": "b14bbd94b16a1be67e7ac127be5507a5937a5416f8d1a263ab14d04034cdab02",
+      "url": "https://deb.debian.org/debian/pool/main/e/edk2/qemu-efi-aarch64_2026.11+ds-1_all.deb"
+    },
+    {
+      "files": {
+        "assets/qemu/AAVMF_CODE.secboot.fd": [
+          "usr/share/AAVMF/AAVMF_CODE.secboot.fd"
+        ],
+        "assets/qemu/AAVMF_CODE.secboot.fd.copyright": [
+          "usr/share/doc/qemu-efi-aarch64/copyright"
+        ],
+        "assets/qemu/edk2-arm-vars.fd": [
+          "usr/share/AAVMF/AAVMF_VARS.fd"
+        ]
+      },
+      "notices": [
+        "a7540ec9d19d4160e863b0582161572853d5732610b8b16166f4913e9fda7d33.txt"
+      ],
+      "sha256": "a00b2411a79c8aeafd95a7c868ac3cd1aab592f1af9fff965f02d81a625276ed",
+      "url": "https://deb.debian.org/debian/pool/main/e/edk2/qemu-efi-aarch64_2025.02-8+deb13u1_all.deb"
+    },
+    {
+      "files": {
+        "assets/qemu/AAVMF_VARS.ms.fd.copyright": [
+          "usr/share/doc/ovmf-generic/copyright"
+        ],
+        "assets/qemu/OVMF_VARS_4M.ms.fd": [
+          "usr/share/OVMF/OVMF_VARS_4M.ms.fd"
+        ],
+        "assets/qemu/edk2-i386-vars.fd": [
+          "usr/share/OVMF/OVMF_VARS_4M.fd"
+        ],
+        "assets/qemu/ovmf-copyright.txt": [
+          "usr/share/doc/ovmf-generic/copyright"
+        ]
+      },
+      "notices": [
+        "74038bc31926f9eae3422e3cbe6cb23a5bd9237d9fb0211c11aa508b6fe7b583.txt"
+      ],
+      "sha256": "8b00822d65102b902e0473dbe6e2902c774233f49fb860c19336a9639ee606b9",
+      "url": "https://deb.debian.org/debian/pool/main/e/edk2/ovmf-generic_2026.11+ds-1_all.deb"
+    }
+  ],
+  "shared_notices": "a3265cd1cf7d04754f2fb683eaf5b21918263792fd714457127900c1d6d9bcd9 https://packages.termux.dev/apt/termux-main/pool/main/t/termux-licenses/termux-licenses_2.2_all.deb",
+  "source_evidence": {
+    "packages": {
+      "libdw_0.197_aarch64.deb": {
+        "binary_sha256": "6c25c05cbba67671238434306ca5e55444d29c9b425600a710618a189d4f9ebb",
+        "companion": "libelf_0.197_aarch64.deb",
+        "notices": {
+          "elfutils-0.197/AUTHORS": "a12e829266d6f307c952720e80df170834f28f369e30753fae6568b7887ef90f",
+          "elfutils-0.197/COPYING": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+          "elfutils-0.197/COPYING-GPLV2": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "elfutils-0.197/COPYING-LGPLV3": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"
+        },
+        "patches": [
+          "configure-ac.patch",
+          "debuginfod.cxx.patch",
+          "elf_getarsym.c.patch",
+          "gelf_st_visibility.patch",
+          "lib-color.c.patch",
+          "libelfmakefile.am.patch",
+          "ranlib.c.patch",
+          "src-ar-search.patch",
+          "src-makefile-search.patch",
+          "strings.c.patch",
+          "strip.c.patch",
+          "system.h.patch"
+        ],
+        "recipe": "packages/libelf",
+        "sha256": "1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904",
+        "source": "https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2"
+      },
+      "qemu-system-aarch64-headless_1:11.1.4_aarch64.deb": {
+        "binary_sha256": "0bc8b546142793b989cebf49c2d25bd3e8939579769b34a0f938fe39194ee0a9",
+        "companion": "qemu-common_1:11.1.4_aarch64.deb",
+        "notices": {
+          "qemu-11.1.4/COPYING": "dd3ce02338c3a48abb6ba59b48809f7108a8bd242cb0cc8be90daafa30707c28",
+          "qemu-11.1.4/COPYING.LIB": "31c90ce76b6f5aab90a205851e71d5c27e31c0aa3d7017a4383b98a6fe3f1faa",
+          "qemu-11.1.4/LICENSE": "139c64b7a9ae62858ff969aae622ecfcf4f1519655bd92d2e70a1a2fb615690e"
+        },
+        "patches": [
+          "0000-android-config-support.patch",
+          "0001-fix-hardcoded-paths.patch",
+          "0002-fix-soundcard.h-location.patch",
+          "0003-fix-time_nsec-defs.patch",
+          "0004-add-missing-telldir-seekdir.patch",
+          "0005-add-missing-sigorset.patch",
+          "0006-fix-sem.h-location.patch",
+          "0007-fix-syscalls.patch",
+          "0008-fix-struct-member-conflicts.patch",
+          "0009-disable-glob.h-include.patch",
+          "0010-add-missing-arch_prctl.patch",
+          "0011-mmap_min_addr-fallback.patch",
+          "0012-force-ucs2-little-endian.patch",
+          "0013-9pfs-dont-chmod-mapfile.patch",
+          "0014-disable-signalfd.patch",
+          "0015-workaround-android-ndk-patch.patch",
+          "0016-Add-workaround-for-tagged-pointers-on-Android-12.patch",
+          "0017-shm_open.patch",
+          "0018-libnfs-fix.patch",
+          "0019-no-timespec_get.patch",
+          "0020-mlock2-use-syscall.patch",
+          "0021-no-statx-on-android.patch",
+          "0022-android-no-setid-syscalls.patch"
+        ],
+        "recipe": "packages/qemu-system-x86-64-headless",
+        "sha256": "2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458",
+        "source": "https://download.qemu.org/qemu-11.1.4.tar.xz"
+      }
+    },
+    "recipes": {
+      "revision": "c9944c13f5ee3331ef6c4584c3e874d2b9e4ae3f",
+      "sha256": "d248d4a44208f30e805b80793b7cef23535d871699a1562cde18d0fc433e176d",
+      "url": "https://codeload.github.com/termux/termux-packages/tar.gz/c9944c13f5ee3331ef6c4584c3e874d2b9e4ae3f"
+    }
+  }
+}

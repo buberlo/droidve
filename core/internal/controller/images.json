@@ -1,0 +1,310 @@
+[
+  {
+    "kind": "Firmware",
+    "name": "AAVMF_CODE.secboot.fd",
+    "size": 67108864,
+    "sha256": "655bcbc1e715200d9b4bf417fa5b06d49e2998304712bf9ac121064e278dae56",
+    "signature": "98saj/ojob4foMwQYA7rn2LOHcHIp9QToW6MJoC9X4OX5sH/dA7l1yw/4HuT5j8HLwBPqUkebJEnuEQv9pI2Dg=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "AAVMF_VARS.ms.fd",
+    "size": 67108864,
+    "sha256": "e0374868df38e5ab5a4f83c7ae812527e607837f1f61dc5d641ccc39bce97612",
+    "signature": "lT5Imo8U5fq6BgSrRJ3Ce563w6JLhXlnV0dxhGEpjOO6pYi9bs4X/rdRLDOmBZKE13TfWUiptBZ6P8N1yGSHDg=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "OVMF_VARS_4M.ms.fd",
+    "size": 540672,
+    "sha256": "42ca3d90cbabb32c797f0253c26bead4bee9790f18cccf43993a88fa033ffa29",
+    "signature": "AmFKYxtGkpLTL5QnfIVtpxsRVlW2AOG4+E5nlGPi8xlyln01Z2q14k9dYru2+8c/OzB0wCHlsDdi8cIeUPyWDA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "bios-256k.bin",
+    "size": 262144,
+    "sha256": "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
+    "signature": "Y/TyxzRQgsacwYvK+SI7EoFQEnBwMVcj+hY36c5bxKbTariqJNsrv+3CWFXMVZGpeXgTjiNvzjOCe4Fs1Dp1Ag=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "bios-microvm.bin",
+    "size": 131072,
+    "sha256": "d226177d125aaf1b91e507738f4e9a0ade9474169b211751f78be08008cb394c",
+    "signature": "Nj9kar4zkam5yKbwuKvMEbv3+m4Gn705S8xp7O2A2H4RJFB3d5ndIytCM4YJxKqRQB4lnPX8MBS8hI9h0x1DBA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "bios.bin",
+    "size": 131072,
+    "sha256": "3dfd946d0c03ab0e022f84f10c3eb5f1dd507761f73e7d8067511ba35a10f776",
+    "signature": "w8v+GE+fsHAV0+CWD1a8WqNOhAY6DAuKM3PJ9In3RVGfCHzIARfht6VMGfa7uBfajmNMtLtVHhMPkTn4xEw8Bg=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "edk2-aarch64-code.fd",
+    "size": 67108864,
+    "sha256": "47765fe344818cbc464b1c14ae658fb4b854f5c2ceffa982411731eb4865594d",
+    "signature": "/L12q3fu3GSUy52PmFvCEaqS7Wy3baZqy6mIqOqNJ/Cj9PdNPhe+MD0NEyGJVfDTN3VynzAJzfvRuEXkt9+kBw=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "edk2-arm-vars.fd",
+    "size": 67108864,
+    "sha256": "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f",
+    "signature": "ZCqmXkzE0JL2BFEG66td25Ix1JP+1/gCXmMp2Opw1VMfnffSG4Y4R+No7l1hJsDlU35czmAQoibvjs1KDowzAA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "edk2-i386-vars.fd",
+    "size": 540672,
+    "sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+    "signature": "+IbtIkEnBlMTREGvdpddUv/ee/mNdIJNx6Hcg68x4ougQl7RlRNTuAfWkMyrqf+gLNLRbAlBLNGdBPLPUB7HCA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "edk2-x86_64-code.fd",
+    "size": 3653632,
+    "sha256": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+    "signature": "PQsl4YQdjjWp3YQcvl8TQ11UN2FPp0yTG935b5U9uQBq/x0E+47wlX+iqAvLTfU9B4qV6HvnhibgHGjcTyxBCg=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "edk2-x86_64-secure-code.fd",
+    "size": 3653632,
+    "sha256": "32807682a9e5c0e2d192ecb6077941d4be8bcfa6b9cd6e60830c3a9f48c0555a",
+    "signature": "NZLe0y/xdd7mrepGQLqOX0Ui2IRkmEO9/fSjdMw0Vn/0+dd4JJsB5GpmabOaNRkQ5xDkDjw6h+5HjWSbK3FGAw=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "efi-e1000.rom",
+    "size": 159232,
+    "sha256": "f37222fcdf0481bfbaf7a16d9aaf740aeb41d3d24c187801eb6e9a628cec0fc8",
+    "signature": "4d1WHPTJh2k4qej9cUR/g0LHYned6IEKKS+q+z0Spf6qF93QFc1dNpsVvUhJ9NDRVLoIjmK1VgvHah8iH1q+BQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "efi-e1000e.rom",
+    "size": 159232,
+    "sha256": "102c20348be2d0ebe45a77b076b31848182c2f7b4364775b6bc2ece6e97b4024",
+    "signature": "3SpgFD9fSjr5rU7JXeDFyFHYpZmxaNDJd70qrw91U9xkBpcKBdhQkohTgTI91v5IkHUbwU8joANAceX9qlhcAQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "efi-eepro100.rom",
+    "size": 159232,
+    "sha256": "2b5b55ba8afae7b5ef7116606babf60e6ceaa531c345d54542857cc3fbe3912e",
+    "signature": "UkbYTTqNVG3vILGKDbxvFTzFwEeJZzS3dGp2Z5OCt3a/KvnOtaBk05J/hbdEYqXDBpk2G7zbMu/jfeFvcz9xAQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "efi-ne2k_pci.rom",
+    "size": 157696,
+    "sha256": "9925e0a34547118110479d8fc4e01092a0a73e0a236416e9ff862655b46751f7",
+    "signature": "P1DYSTpMUkU2vnE63IowZrD7gF5a1GBg43EX9+zxzxN+KVEyhfBaOfsTSyQ4ayvZr6sOCVXCzYLowqSaqDhmCw=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "efi-pcnet.rom",
+    "size": 157696,
+    "sha256": "71c494fde94efa9871cf43868d7e3c8f4190e406d47a5102a2a21b36ded8a162",
+    "signature": "Sxc8WTPfmbZoS1fzg5ps6lqVCFDfoc4ExqNEkxNoUYx+9USYYjpuxqqEtd2dnlgTOFdb9EYKcllbjRwiqV2NDA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "efi-rtl8139.rom",
+    "size": 160768,
+    "sha256": "4cdd69a7f5c6ce7aec3a3f20a034dc80e1d22aa37a739c364378952d997a32c7",
+    "signature": "YlISE+O3tYfpHe/AIcKlNdr4bQ/QBdnlNsYZeBlfTu+qSK8r3OT8nM78lobVkUvrKsAJptMtqvwOqDDdalmCCg=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "efi-virtio.rom",
+    "size": 160768,
+    "sha256": "26be36901db7f8181c306cc62bd74891d8646528965a78e40cceadba5dd7c8e7",
+    "signature": "efjZn4gW5UrLkJOW3H66IH+0ULBhrxpt3rIqqhzsQtPqbtQBrnBRrFUtdnpXZe5f640tfsTWITbjj2nhDUbmBA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "efi-vmxnet3.rom",
+    "size": 156672,
+    "sha256": "33e833123ad9831df94b2d623a17f91e4c779e3cb799baa97058f5972676a32a",
+    "signature": "rM4quPpHIJmuSBnjLRUlb5YgKH7FGSRS0zWtmd2MlWTNamzqLO0+63fa09/gxw1xSGGYRONOlBjY6DsGCFvHDA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "kvmvapic.bin",
+    "size": 9216,
+    "sha256": "cdf057a71b07e3b52b19cbe210bdefa59250d01a9810b960f7fe1f98eed95a27",
+    "signature": "ek+bNwjYjt09zT51wZjIpQmlitqmb36NcICQEHYotHdF+8UekI2i/XOag1dkH1RxkUuaziA3sh0hCNpGXgeWCQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "pxe-e1000.rom",
+    "size": 67072,
+    "sha256": "981a728f95b7a01645645e9b753cfb764c9eb59266fa888ac58d7008fbb48c10",
+    "signature": "BC9zKT+GuuWDpdUNdQrhgEPurUwH0JD85PgxOqWnZQaNm0QfvL9qj9l/YBhJVIG5H8XNg5rbcWa+Ln46WWHbCA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "pxe-eepro100.rom",
+    "size": 61440,
+    "sha256": "07b89a742e0f6d0e92dafe57b0f28c493436d0e1e07b7b77e728490c1f7b45dd",
+    "signature": "Mf3VXemS1ksJHiIxbQErsOFVD0dYJ9zkwj7tIzCTTvhfI+RD+Dd1wlkAMwL0Ad1cqdiP46zZuWWlwmFXB9fpDw=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "pxe-ne2k_pci.rom",
+    "size": 61440,
+    "sha256": "bb9c0eaad36b9b4ce26c5f348bd05a832c8bf83ef38391db0ce9b51de8523ac7",
+    "signature": "kk63aTWWB5LTVKpU7Rlage/SS6kG6lJDxsEKjX7ft7A8fD5I2fCJ3A2K5kJ+h1p8JkXBvLHxTeKmdiGJBko6Aw=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "pxe-pcnet.rom",
+    "size": 61440,
+    "sha256": "92358396c05b3346c6bfd52bbf2a47978d0a8c6ddea932ee091a24faefbd489e",
+    "signature": "kL0n2CL1LpkLOdbb6qbAqMUDMXLZdnDl4FMsz1Kyxi833o46JaoTB7r2HcPF+/Q/Qeb0zoU99MHT5DlsnIuBAQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "pxe-rtl8139.rom",
+    "size": 61440,
+    "sha256": "d491351e37a50eb5a40e98a9f6b4d85010ee60fb9e64129d65ea10839287f138",
+    "signature": "ouUCPaIs+mawGXtVpjBTMetL3B22elPpBikW/0tVKzg2Mi0eUPQYpkxrFnFAUGXrb6MKb/kZhmITeqSjlCAiAA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "pxe-virtio.rom",
+    "size": 60416,
+    "sha256": "6994337fe07783a6233072e33771dc4f58260edc3269debe677a5227b264bfdc",
+    "signature": "D5KAq3M8oPIhxtsh6wlkCreNNgR0pGDXWoUddFbdYyWY5UXESIFNn+PRi4SAb2fTBr4fKsdhTaT5B3ZSo0eMCA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "qboot.rom",
+    "size": 65536,
+    "sha256": "9b9dfc6c25740d6225625570d71cab6805cc9216e68c8932e343266daaeb8c4b",
+    "signature": "D7VSZq5bDoLtmqvs69h46l1T5g7dpJlmSpbgQhKWhDUXYUX1v4Aq2bX6yyuRJceM5sCtUw1ZM8cJqP+x/yL0BQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios-ati.bin",
+    "size": 39424,
+    "sha256": "f033484968c31c066c0e9fbc77127e0d41211496c7559f57076c9344885665b0",
+    "signature": "WSBwvU60F55en2T8VTMk11rD2k0ij2obkbnmi/8AH+PGvbZzGiIGOnws23yCjlHLrDMhGhFj4xoS0yg5Fh1AAg=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios-bochs-display.bin",
+    "size": 28672,
+    "sha256": "da07e26661279edb7935284a99f8ddfa77dbf04ddb939e4a8c7bc7e36e40cdc7",
+    "signature": "7IiZKYe9hbFS4Iv1taZyIXyeB/jCo9P+FoMnXqis8GNf4zjA3zf/y+GFkKiibYhjoDelCwPHtYLgm53NYKY+DA=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios-cirrus.bin",
+    "size": 39424,
+    "sha256": "10ecbac600620eb589f0c6d98f3f32a073d745c8a7f390b1704155d46a6b59d7",
+    "signature": "9s4X2lDzCwpSy0TuYaeOrd91zwg6EAzljOW7ofIbMhfc711esrMEdN4/Y4Fa01lfI30rsJ6ojMOJ83i9onYOAQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios-qxl.bin",
+    "size": 39424,
+    "sha256": "33f6e0775ff725026e6f7eba21c8a0ad816ecfe238c4923fa26e8eeaa2aa0b04",
+    "signature": "1s+AByqK+JGb/vQllhwKIIOL9UvEzfT+wEPAoLfdmp4qyYnQgIlEuhXQ4zJtoW0Qbqry4Lo6jQamGZTp30FwAw=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios-ramfb.bin",
+    "size": 28672,
+    "sha256": "24f6b98b2c263f3f562b1180df23e949f7dd27f194fa26aeba27f36bbf6265c6",
+    "signature": "sJH+F0pWL71AmAQQ6qtj95dZZWWeZ7Oen5CtVzpUxQ/0Rh9dBXZySfxWK3QM4/8AulL3CL3373opzJSNAU1jAQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios-stdvga.bin",
+    "size": 39424,
+    "sha256": "e8fc9e55790dbe3cb31f019a3deb57206ba6c54f5e581adb2ab2677a9d391472",
+    "signature": "a7rhMrFT4L71RuTsJ59empfwh5psvPe4RbSsNWWmMst1/PyNZDxuraPvRls1sbS2FtzBvixvG6LqIpmna7bQAg=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios-virtio.bin",
+    "size": 39424,
+    "sha256": "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee",
+    "signature": "lyhlaDc0RVUdz7vNpgC3iKLB3nOcebEPXmdPVBhCgVOC3Q3iUBY6RcnC8MuzA/XgGtupmqCD1dJzRt+HEXszAQ=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios-vmware.bin",
+    "size": 39424,
+    "sha256": "00bfccc4e09b832a98a727c0fa5bceaaad0556e38b7718f5a6579189abbe627b",
+    "signature": "iNn9qXtZDVxfixufaSSiI6il9r5mDGrbEu6xxKASSI8XRlxnZI29ePS7ioIwHPzicvo9/a4pg/Wu0/natRrVDw=="
+  },
+  {
+    "kind": "Firmware",
+    "name": "vgabios.bin",
+    "size": 38912,
+    "sha256": "a7ea86bb06a58ff969fd0942e73b8eae00cb58e4c90bccbd900f6a3a01f54fbb",
+    "signature": "BHTuVumhdd1wydOqYTAjYOql83r5y6NDDx2V4khNZwrZEaW3ZCdTAq6rI0//FCxZl4ImD5pxslPBzw4rkVOVCQ=="
+  },
+  {
+    "kind": "ISO",
+    "name": "alpine-virt-3.25.1-aarch64.iso",
+    "size": 106985472,
+    "sha256": "cf1d3e11b10a910f56c09f5c72209f895ad568cc1bf05518958c3d1675bd4ebd",
+    "signature": "Vel4fAyGaLE2ftS7Dgy1wSRpnWhX0k2MZ2J6TNCQ5xG5n3WplgNCWURQj6ZlfkQOGcE0YFf8n7cS/axHIoPXAA=="
+  },
+  {
+    "kind": "ISO",
+    "name": "alpine-virt-3.25.1-x86.iso",
+    "size": 53477376,
+    "sha256": "267606022be1de0c214b9414b787292cf1e5101952c621071a3fb735657c20af",
+    "signature": "IAQ0sMqUkmunhD+JwgDXukaHZVUK4lotoJI2Heq9lPdC7H6BDbv35Y6S38PS5YqbvYq2XvHE5C1QU9hhEIqKDg=="
+  },
+  {
+    "kind": "ISO",
+    "name": "alpine-virt-3.25.1-x86_64.iso",
+    "size": 71303168,
+    "sha256": "898a1dbca84095f8d154feb34c190d2e7d0c158057bf4013b41b666212d57352",
+    "signature": "P84lozQPU10Fx0VCJBbEbUiqbBbAyN4tEPl8j1x1s17Fy04zlPiVym0GNTQXYAUeQRHleIy4L8MbRcjhWzH/Bg=="
+  },
+  {
+    "kind": "ISO",
+    "name": "debian-arm64.iso",
+    "size": 737456128,
+    "sha256": "f4e05f67b5c74e3ff7b24c2a8f889960f9eb31fe0c1ac8513d27d5656958b6b3",
+    "signature": "d/vYfvoQ3Ibr7wrwjoMCwGSJ2J8ltuwevtqAZQpNA75xIYgWsvVBdNHDLPIvwzHZLjAuQhS4i9GurgJokEVLAA=="
+  },
+  {
+    "kind": "ISO",
+    "name": "programs.iso",
+    "size": 5271552,
+    "sha256": "4deea4d4a48a29df5c6bf17a5bef2da48add24687922ce01f75bf5c709d89d23",
+    "signature": "MPHG19relPukUC3K/2edy/zoxMx/gv+DGsSyTUpJsvaxx6EeYH2w2W0rmGomk8x4Q2rjcDaAWiMugCamQZI8CQ=="
+  },
+  {
+    "kind": "Service",
+    "name": "debian13-minimal-arm64.tar.gz",
+    "size": 32416061,
+    "sha256": "d3d136bf4fe67aaa33d876c751dc1f56a062c555031970a1c222db76db19c1b2",
+    "signature": "mflV9v0J0A+uAEG/FUcWJx1nk9Pzg+zywRJZlZdNGHUmUWk/vS5AGO1VtETqdDo1xJklVLgbIr1ghPckybMzCQ=="
+  },
+  {
+    "kind": "Service",
+    "name": "gitea-debian13-arm64.tar.gz",
+    "size": 117652487,
+    "sha256": "f11e73f4f871d16c60819c1b0fe2f56fa99e3d9d9714d7019b5d3b1ee966edd3",
+    "signature": "fWVqNVdRyg6UQcjLpYRLtb23Z6g9WQNxt/rkWR//TAyeUbrR+RF/rrZhaAefHZswTBAnlfxy767LDmsp4hxwBg=="
+  },
+  {
+    "kind": "Service",
+    "name": "llama-cpp-debian13-arm64.tar.gz",
+    "size": 150001614,
+    "sha256": "f15ede81df115bab212db4899a4d246346cd85babf6f558b718aa3054b5d067c",
+    "signature": "8XkatfEgkylundoESmpWX5qGSVWsaLIpxdRWN9tCWnqhUp77vBc7w8JepEGe/OdTOqlZr6iyjyrh4LDWpMqdAA=="
+  }
+]
