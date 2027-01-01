@@ -2,6 +2,8 @@
 
 [Project overview](../README.md) · Development preview 0.9.11-dev · Evidence through 1 January 2027
 
+[Visual guide to features, architecture and deployment](diagrams/README.md)
+
 ## Start here
 
 | I want to… | Read |

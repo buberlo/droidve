@@ -39,20 +39,9 @@ A production signing and distribution review, a complete candidate matrix and an
 
 ## Architecture
 
-```text
-Android dashboard                    Mac browser
-         |                               |
-         +----------- HTTPS -------------+
-                       |
-            Controller on Android
-          inventory, API, CA, service proxy
-                       |
-           authenticated worker connection
-                       |
-              Local Android worker  + optional paired workers
-                |             |
-       application data    consoles and service ports
-```
+[![DroidVE architecture](docs/diagrams/architecture.png)](docs/diagrams/README.md#server-architecture)
+
+[Feature map](docs/diagrams/README.md#feature-map) · [Interactive architecture](docs/diagrams/README.md#server-architecture) · [Linux deployment sequence](docs/diagrams/README.md#linux-deployment)
 
 The controller manages pairing, state, tasks and image delivery. The worker starts guests and owns their local files. A worker connects outbound over WSS. A web service can have its own controller port and its own login. Use the address in the guest summary. A raw LAN port is a separate exposure decision.
 

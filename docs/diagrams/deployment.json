@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "DroidVE · Start a Linux service",
+    "locale": "en",
+    "output": "deployment.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/buberlo/droidve",
+      "revision": "7e8a566006676103308a413806ae5598d59ca89a"
+    }
+  },
+  "participants": [
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Dashboard",
+      "sublabel": "Mac or Android",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 27,
+          "end_line": 33
+        }
+      ]
+    },
+    {
+      "id": "ctrl",
+      "type": "backend",
+      "label": "Controller",
+      "sublabel": "Authenticated API",
+      "sources": [
+        {
+          "path": "core/internal/controller/server.go",
+          "line": 314,
+          "end_line": 325
+        }
+      ]
+    },
+    {
+      "id": "agent",
+      "type": "messagebus",
+      "label": "Worker",
+      "sublabel": "Android agent",
+      "sources": [
+        {
+          "path": "core/internal/agent/agent.go",
+          "line": 561,
+          "end_line": 588
+        }
+      ]
+    },
+    {
+      "id": "rt",
+      "type": "backend",
+      "label": "Linux runtime",
+      "sublabel": "PocketLinux",
+      "sources": [
+        {
+          "path": "core/internal/runtime/pocketlinux.go",
+          "line": 350,
+          "end_line": 384
+        }
+      ]
+    },
+    {
+      "id": "disk",
+      "type": "database",
+      "label": "Guest files",
+      "sublabel": "Worker storage",
+      "sources": [
+        {
+          "path": "core/internal/runtime/pocketlinux.go",
+          "line": 350,
+          "end_line": 384
+        }
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "id": "e0",
+      "from": "ui",
+      "to": "ctrl",
+      "label": "Create and start",
+      "citations": [
+        {
+          "path": "core/internal/controller/server.go",
+          "line": 318,
+          "end_line": 325
+        }
+      ],
+      "y": 165,
+      "variant": "emphasis"
+    },
+    {
+      "id": "e1",
+      "from": "ctrl",
+      "to": "agent",
+      "label": "Create instance",
+      "citations": [
+        {
+          "path": "core/internal/controller/handlers.go",
+          "line": 625,
+          "end_line": 640
+        }
+      ],
+      "y": 201,
+      "variant": "emphasis"
+    },
+    {
+      "id": "e2",
+      "from": "agent",
+      "to": "rt",
+      "label": "Apply guest spec",
+      "citations": [
+        {
+          "path": "core/internal/agent/agent.go",
+          "line": 561,
+          "end_line": 575
+        }
+      ],
+      "y": 237,
+      "variant": "emphasis"
+    },
+    {
+      "id": "e3",
+      "from": "rt",
+      "to": "disk",
+      "label": "Prepare rootfs",
+      "citations": [
+        {
+          "path": "core/internal/runtime/pocketlinux.go",
+          "line": 350,
+          "end_line": 384
+        }
+      ],
+      "y": 273,
+      "variant": "emphasis"
+    },
+    {
+      "id": "e4",
+      "from": "rt",
+      "to": "agent",
+      "label": "Instance details",
+      "citations": [
+        {
+          "path": "core/internal/agent/agent.go",
+          "line": 561,
+          "end_line": 575
+        }
+      ],
+      "y": 309,
+      "variant": "return"
+    },
+    {
+      "id": "e5",
+      "from": "agent",
+      "to": "ctrl",
+      "label": "Guest created",
+      "citations": [
+        {
+          "path": "core/internal/controller/handlers.go",
+          "line": 634,
+          "end_line": 641
+        }
+      ],
+      "y": 345,
+      "variant": "return"
+    },
+    {
+      "id": "e6",
+      "from": "ctrl",
+      "to": "agent",
+      "label": "Start instance",
+      "citations": [
+        {
+          "path": "core/internal/controller/handlers.go",
+          "line": 640,
+          "end_line": 655
+        }
+      ],
+      "y": 381,
+      "variant": "emphasis"
+    },
+    {
+      "id": "e7",
+      "from": "agent",
+      "to": "rt",
+      "label": "Start process",
+      "citations": [
+        {
+          "path": "core/internal/agent/agent.go",
+          "line": 575,
+          "end_line": 588
+        }
+      ],
+      "y": 417,
+      "variant": "emphasis"
+    },
+    {
+      "id": "e8",
+      "from": "rt",
+      "to": "agent",
+      "label": "Runtime status",
+      "citations": [
+        {
+          "path": "core/internal/agent/agent.go",
+          "line": 581,
+          "end_line": 588
+        }
+      ],
+      "y": 453,
+      "variant": "return"
+    },
+    {
+      "id": "e9",
+      "from": "agent",
+      "to": "ctrl",
+      "label": "Started guest",
+      "citations": [
+        {
+          "path": "core/internal/controller/handlers.go",
+          "line": 640,
+          "end_line": 658
+        }
+      ],
+      "y": 489,
+      "variant": "return"
+    },
+    {
+      "id": "e10",
+      "from": "ctrl",
+      "to": "ui",
+      "label": "Guest summary",
+      "citations": [
+        {
+          "path": "core/internal/controller/handlers.go",
+          "line": 649,
+          "end_line": 658
+        }
+      ],
+      "y": 525,
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Create first",
+      "items": [
+        "The controller merges catalogue defaults with the request. The worker provisions the selected guest."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "If startup fails",
+      "items": [
+        "The API can return a created instance with start_error. Inspect the existing guest before retrying."
+      ]
+    }
+  ]
+}

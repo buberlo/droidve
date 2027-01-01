@@ -1,0 +1,288 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "DroidVE · One Android home server",
+    "locale": "en",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/buberlo/droidve",
+      "revision": "7e8a566006676103308a413806ae5598d59ca89a"
+    },
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "Local UI"
+        },
+        "backend": {
+          "label": "Server processes"
+        },
+        "messagebus": {
+          "label": "Worker agent"
+        },
+        "database": {
+          "label": "Local storage"
+        },
+        "cloud": {
+          "label": "Image delivery"
+        },
+        "external": {
+          "label": "Remote UI"
+        }
+      }
+    }
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "components": [
+    {
+      "id": "mac",
+      "type": "external",
+      "label": "Mac browser",
+      "sublabel": "Remote administration",
+      "icon": "globe",
+      "row": 0,
+      "col": 0,
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 3,
+          "end_line": 15
+        }
+      ],
+      "detail": "The browser can disconnect while Android continues to run the services."
+    },
+    {
+      "id": "ctrl",
+      "type": "backend",
+      "label": "Controller",
+      "sublabel": "HTTPS API · 8443",
+      "icon": "server",
+      "row": 0,
+      "col": 1,
+      "sources": [
+        {
+          "path": "core/internal/controller/server.go",
+          "line": 310,
+          "end_line": 327
+        }
+      ],
+      "detail": "The controller authenticates requests and coordinates work."
+    },
+    {
+      "id": "worker",
+      "type": "messagebus",
+      "label": "Android worker",
+      "sublabel": "Guest lifecycle",
+      "icon": "sync",
+      "row": 0,
+      "col": 2,
+      "sources": [
+        {
+          "path": "core/internal/agent/agent.go",
+          "line": 561,
+          "end_line": 588
+        }
+      ],
+      "detail": "The worker connects outbound. This arrow shows the direction of a guest command on that connection."
+    },
+    {
+      "id": "runtime",
+      "type": "backend",
+      "label": "PocketLinux",
+      "sublabel": "Linux userspace",
+      "icon": "terminal",
+      "row": 0,
+      "col": 3,
+      "sources": [
+        {
+          "path": "core/internal/runtime/pocketlinux.go",
+          "line": 350,
+          "end_line": 384
+        }
+      ],
+      "detail": "Trusted Linux applications share the Android kernel."
+    },
+    {
+      "id": "tablet",
+      "type": "frontend",
+      "label": "Tablet dashboard",
+      "sublabel": "Local administration",
+      "icon": "mobile",
+      "row": 1,
+      "col": 0,
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 3,
+          "end_line": 15
+        }
+      ],
+      "detail": "The unlocked Android app has local administrator access."
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "Cluster state",
+      "sublabel": "Inventory and tasks",
+      "icon": "database",
+      "row": 1,
+      "col": 1,
+      "sources": [
+        {
+          "path": "core/internal/controller/handlers.go",
+          "line": 626,
+          "end_line": 657
+        }
+      ],
+      "detail": "The controller records task outcomes and guest status separately from service files."
+    },
+    {
+      "id": "images",
+      "type": "cloud",
+      "label": "Image server",
+      "sublabel": "Controller archives",
+      "icon": "download",
+      "row": 1,
+      "col": 2,
+      "sources": [
+        {
+          "path": "core/internal/controller/images.go",
+          "line": 188,
+          "end_line": 216
+        }
+      ],
+      "detail": "For controller images the worker authenticates downloads. This diagram omits external registries."
+    },
+    {
+      "id": "disk",
+      "type": "database",
+      "label": "Guest storage",
+      "sublabel": "Rootfs and snapshots",
+      "icon": "bucket",
+      "row": 1,
+      "col": 3,
+      "sources": [
+        {
+          "path": "core/internal/runtime/pocketlinux.go",
+          "line": 350,
+          "end_line": 384
+        }
+      ],
+      "detail": "The worker keeps guest files in its own data directory."
+    }
+  ],
+  "connections": [
+    {
+      "id": "e0",
+      "from": "mac",
+      "to": "ctrl",
+      "label": "HTTPS",
+      "citations": [
+        {
+          "path": "README.md",
+          "line": 10,
+          "end_line": 16
+        }
+      ]
+    },
+    {
+      "id": "e1",
+      "from": "tablet",
+      "to": "ctrl",
+      "label": "Local sign-in",
+      "citations": [
+        {
+          "path": "README.md",
+          "line": 119,
+          "end_line": 125
+        }
+      ]
+    },
+    {
+      "id": "e2",
+      "from": "ctrl",
+      "to": "worker",
+      "label": "Guest RPC",
+      "citations": [
+        {
+          "path": "core/internal/controller/handlers.go",
+          "line": 626,
+          "end_line": 657
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "e3",
+      "from": "worker",
+      "to": "runtime",
+      "label": "Create or start",
+      "citations": [
+        {
+          "path": "core/internal/agent/agent.go",
+          "line": 561,
+          "end_line": 588
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "e4",
+      "from": "ctrl",
+      "to": "state",
+      "label": "Record status",
+      "citations": [
+        {
+          "path": "core/internal/controller/handlers.go",
+          "line": 630,
+          "end_line": 658
+        }
+      ]
+    },
+    {
+      "id": "e5",
+      "from": "worker",
+      "to": "images",
+      "label": "Fetch base",
+      "citations": [
+        {
+          "path": "core/internal/agent/agent.go",
+          "line": 835,
+          "end_line": 884
+        }
+      ]
+    },
+    {
+      "id": "e6",
+      "from": "runtime",
+      "to": "disk",
+      "label": "Provision files",
+      "citations": [
+        {
+          "path": "core/internal/runtime/pocketlinux.go",
+          "line": 350,
+          "end_line": 387
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "One device",
+      "items": [
+        "The controller and worker can run together on Android. The Mac can disconnect after setup."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Trust boundary",
+      "items": [
+        "Guest files are separate. Integrated services share the Android app identity and require trusted software."
+      ]
+    }
+  ]
+}

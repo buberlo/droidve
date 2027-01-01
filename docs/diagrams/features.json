@@ -1,0 +1,281 @@
+{
+  "schema_version": 1,
+  "diagram_type": "tree",
+  "meta": {
+    "title": "DroidVE · What you can do",
+    "locale": "en",
+    "output": "features.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/buberlo/droidve",
+      "revision": "7e8a566006676103308a413806ae5598d59ca89a"
+    }
+  },
+  "layout": {
+    "direction": "down"
+  },
+  "nodes": [
+    {
+      "id": "root",
+      "label": "DroidVE",
+      "sublabel": "Android home server",
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 1,
+          "end_line": 17
+        }
+      ]
+    },
+    {
+      "id": "host",
+      "label": "Manage",
+      "sublabel": "One shared dashboard",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 18,
+          "end_line": 26
+        }
+      ],
+      "parent": "root"
+    },
+    {
+      "id": "host0",
+      "label": "Overview",
+      "sublabel": "Widgets and favorites",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 18,
+          "end_line": 26
+        }
+      ],
+      "parent": "host"
+    },
+    {
+      "id": "host1",
+      "label": "Inventory",
+      "sublabel": "Guest status and tasks",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 18,
+          "end_line": 26
+        }
+      ],
+      "parent": "host"
+    },
+    {
+      "id": "host2",
+      "label": "Workspaces",
+      "sublabel": "Open, manage and keep",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 18,
+          "end_line": 26
+        }
+      ],
+      "parent": "host"
+    },
+    {
+      "id": "apps",
+      "label": "Host services",
+      "sublabel": "26 catalogue entries",
+      "sources": [
+        {
+          "path": "docs/catalogue.md",
+          "line": 1,
+          "end_line": 13
+        }
+      ],
+      "parent": "root"
+    },
+    {
+      "id": "apps0",
+      "label": "Development",
+      "sublabel": "Git and databases",
+      "sources": [
+        {
+          "path": "docs/catalogue.md",
+          "line": 24,
+          "end_line": 33
+        }
+      ],
+      "parent": "apps"
+    },
+    {
+      "id": "apps1",
+      "label": "Personal cloud",
+      "sublabel": "Files, photos and media",
+      "sources": [
+        {
+          "path": "docs/catalogue.md",
+          "line": 55,
+          "end_line": 78
+        }
+      ],
+      "parent": "apps"
+    },
+    {
+      "id": "apps2",
+      "label": "Automation",
+      "sublabel": "MQTT and smart home",
+      "sources": [
+        {
+          "path": "docs/catalogue.md",
+          "line": 35,
+          "end_line": 43
+        }
+      ],
+      "parent": "apps"
+    },
+    {
+      "id": "apps3",
+      "label": "AI and monitoring",
+      "sublabel": "Local models and metrics",
+      "sources": [
+        {
+          "path": "docs/catalogue.md",
+          "line": 80,
+          "end_line": 100
+        }
+      ],
+      "parent": "apps"
+    },
+    {
+      "id": "guest",
+      "label": "Run desktops",
+      "sublabel": "Interactive sessions",
+      "sources": [
+        {
+          "path": "docs/guests.md",
+          "line": 1,
+          "end_line": 23
+        }
+      ],
+      "parent": "root"
+    },
+    {
+      "id": "guest0",
+      "label": "DroidX",
+      "sublabel": "Arch Linux and Aurora",
+      "sources": [
+        {
+          "path": "docs/guests.md",
+          "line": 9,
+          "end_line": 15
+        }
+      ],
+      "parent": "guest"
+    },
+    {
+      "id": "guest1",
+      "label": "Windows apps",
+      "sublabel": "PocketNT runtime",
+      "sources": [
+        {
+          "path": "docs/guests.md",
+          "line": 15,
+          "end_line": 24
+        }
+      ],
+      "parent": "guest"
+    },
+    {
+      "id": "guest2",
+      "label": "Apple sessions",
+      "sublabel": "Integrated iDroid",
+      "sources": [
+        {
+          "path": "docs/guests.md",
+          "line": 15,
+          "end_line": 26
+        }
+      ],
+      "parent": "guest"
+    },
+    {
+      "id": "protect",
+      "label": "Protect data",
+      "sublabel": "Access and recovery",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 56,
+          "end_line": 82
+        }
+      ],
+      "parent": "root"
+    },
+    {
+      "id": "protect0",
+      "label": "WireGuard",
+      "sublabel": "Dashboard or LAN",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 56,
+          "end_line": 68
+        }
+      ],
+      "parent": "protect"
+    },
+    {
+      "id": "protect1",
+      "label": "Backups",
+      "sublabel": "Snapshots and exports",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 70,
+          "end_line": 82
+        }
+      ],
+      "parent": "protect"
+    },
+    {
+      "id": "protect2",
+      "label": "Migration",
+      "sublabel": "Handover or loss",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 70,
+          "end_line": 82
+        }
+      ],
+      "parent": "protect"
+    },
+    {
+      "id": "protect3",
+      "label": "Updates",
+      "sublabel": "Backup before install",
+      "sources": [
+        {
+          "path": "docs/operations.md",
+          "line": 98,
+          "end_line": 105
+        }
+      ],
+      "parent": "protect"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Start small",
+      "items": [
+        "Install one service and verify its data after restart. Expand the Store report for device limitations."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Guest limits",
+      "items": [
+        "The Astra supports application sessions. Hardware-accelerated Windows ISO boot remains unavailable."
+      ]
+    }
+  ]
+}
