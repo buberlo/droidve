@@ -1,5 +1,7 @@
 # Back up and restore DroidVE
 
+[Documentation](README.md) · [Choose a backup type](operations.md#choose-the-right-backup) · [Dependencies and updates](operations.md#dependencies-and-updates)
+
 Use an encrypted copy outside the tablet. A snapshot or an incremental repository on the same tablet does not protect against loss of the device. Keep the Recovery Kit secret separately. A person holding it can decrypt the backup. Test both recovery methods before deleting any source data.
 
 ## One service

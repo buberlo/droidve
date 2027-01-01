@@ -1,8 +1,12 @@
 # Home server acceptance record
 
+[Current results by application](catalogue.md) · [Latest rehearsal checkpoint](#359360--release-preview-checkpoint) · [Release checklist](operations.md#release-checklist)
+
+Read this as a dated log. The main installation, isolated development controllers and disposable rehearsal packages have different hashes. The latest same-build results are in entries 356–360. The earlier catalogue table preserves the original references used by the evidence inventory.
+
 **Decision on 2027-01-01 — hold release.** This is a development series on one REDMAGIC Astra NP05J running Android 16, REDMAGICOS11.0.8_NP05J_EU. The tablet is both controller and worker. The Mac runs clients and records tests. Native services share the Android app identity and must be trusted. Hardware VM isolation remains unavailable on this device. Both existing iOS environments, Debian and Gitea are outside the disposable test set.
 
-The log names below are relative to the private test directory `.droidve-work/v1/`. The logs span development builds. A result proves only the operation listed. Run the entire matrix again on a frozen candidate before calling a service verified. The fresh-install pass on four services used the installed 0.9.7-dev APK with SHA-256 `a00a6902c717c70ef88004c6cbb8f066875af229a348c42e751ceed423326bae`. The workspace test on this build retained an unsent Gitea search field across Manage and a switch to Debian. A real issue draft and physical memory exhaustion still need testing.
+The log names below are relative to the private test directory `.droidve-work/v1/`. The logs span development builds. A result proves only the operation listed. Run the entire matrix again on a frozen candidate before calling a service verified. The fresh-install pass on four services used the installed 0.9.7-dev APK with SHA-256 `a00a6902c717c70ef88004c6cbb8f066875af229a348c42e751ceed423326bae`. The workspace test on this build retained an unsent Gitea search field across Manage and a switch to Debian. A later development check covered an unsent issue draft. Simulated memory trimming does not establish behavior during physical memory exhaustion.
 
 ## Catalogue
 
@@ -1032,3 +1036,11 @@ The following Node-RED installation hit the Mac client's 600 second timeout. The
 ### 359–360 — Release preview checkpoint
 
 The Node-RED retry reached flow deployment but the HTTP request timed out. The revised readiness check still needs a device run (web359.log). On the same disposable APK as 356, code-server passed a Chrome file edit, save, reopen, restart and independent encrypted recovery with a fresh authenticated session. Both guests were removed (web360.log, Mac Editor save, restart and recovery clips). Eight of the 26 entries have passed the functional rehearsal on this APK. The production signer, redistribution review, complete matrix and locked 72-hour run remain open. No production release is approved.
+
+### 359 — Node-RED follow-up
+
+The longer installation attempt reported progress through the registry layers. The flow deployment request succeeded, then a GET of the test endpoint exceeded the five-second read timeout. The updated readiness loop has not been verified on the device. See web359.log. This is separate from the earlier successful flow tests.
+
+### 360 — Editor evidence
+
+The Mac used temporary ADB forwarding to the isolated code-server guest. Chrome created proof.txt, edited it and reopened it after saving. New authenticated browser contexts read the expected text after restart and from the separately restored guest. See web360.log. This brings same-build coverage to eight applications. No result here qualifies unrestricted network access or the production signer.

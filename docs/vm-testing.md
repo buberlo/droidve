@@ -1,5 +1,9 @@
 # DroidVE ISO virtual machines · development build
 
+[Choose a guest environment](guests.md) · [Current home-server results](catalogue.md)
+
+This record includes historical emulation tests and earlier standalone app builds. Check the stated device and package before applying a result to the integrated preview.
+
 Select **New Guest** in the tablet dashboard or authenticated Mac browser. Choose **Linux service** for a template, **Interactive session** for Windows apps or Apple systems, or **ISO virtual machine** to import installation media. Expand **Runtime options** to override a recommendation where available. Native ARM64 environments use the Android CPU directly. Linux shares the host kernel. [iDroid](https://github.com/tiann/iDroid) implements Apple kernel interfaces in ikernel. [PocketNT](https://github.com/everettjf/PocketNT) handles NT calls for Windows programs. x86 and x64 applications in PocketNT use translation. These environments cannot boot an arbitrary kernel or import an installed ISO disk. They share the app UID and offer no protected VM boundary.
 
 For ISO boot, use a controller with a compatible CPU and working KVM. Choose an installer from a file picker, an HTTPS URL with its SHA-256 digest, or a pinned catalog entry. Mounted USB and network files selected through the picker are copied to the internal media library. Multiple VMs can attach the same read-only ISO.

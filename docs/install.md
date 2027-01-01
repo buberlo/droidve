@@ -1,5 +1,7 @@
 # Set up a DroidVE home server
 
+[Documentation](README.md) · [Operations and troubleshooting](operations.md) · [Application requirements](catalogue.md)
+
 Use an ARM64 Android device on a trusted LAN. The APK requires Android 8 or later. Check individual runtime requirements in the Store. Keep the device charged and leave room for downloads, extracted data and backups.
 
 ## First launch
