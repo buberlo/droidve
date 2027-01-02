@@ -46,9 +46,28 @@ func Open(dataDir string) (*Manager, error) {
 	m.add(userspace)
 	m.add(newCLI("docker", "Docker", "docker"))
 	m.add(newCLI("podman", "Podman", "podman"))
-	m.add(unavailable("podroid", "Podroid", "Podroid stays a future backend. Its GPL-2.0-only VM engine is not linked into DroidVE, and the tested Astra has no usable KVM."))
-	m.add(unavailable("rosetta", "Rosetta / ASL", "Rosetta is AGPL-3.0 and is not packaged. An owner license decision is required before this backend can ship."))
-	m.add(unavailable("linxr", "Linxr", "Linxr Kubernetes needs a guest kernel with cgroups. The QEMU image is not packaged, and the tested Astra has no usable KVM."))
+	m.add(newModule(dir, moduleSpec{
+		ID: "podroid", Title: "Podroid", License: "GPL-2.0-only",
+		Missing: "Podroid is a separate GPL-2.0-only process. Start its module socket before use. The tested Astra has no KVM; the UML path still needs a device run.",
+	}, func() (bool, string) {
+		if kvmPresent() || umlKernelPresent() {
+			return true, ""
+		}
+		return false, "Podroid needs KVM or the packaged UML kernel, and a separate module process. Neither guest kernel path is available here."
+	}))
+	m.add(newModule(dir, moduleSpec{
+		ID: "rosetta", Title: "Rosetta / ASL", License: "AGPL-3.0",
+		Missing: "Rosetta stays a separate AGPL-3.0 process with its own source offer. Its module socket is not present. Astra testing is still required.",
+	}, nil))
+	m.add(newModule(dir, moduleSpec{
+		ID: "linxr", Title: "Linxr / k3s", License: "GPL-3.0",
+		Missing: "Linxr k3s needs a cgroup-capable guest kernel and a separate module process.",
+	}, func() (bool, string) {
+		if cgroupV2Present() || umlKernelPresent() {
+			return true, ""
+		}
+		return false, "No cgroup v2 host or packaged UML kernel was detected. k3s stays unavailable until that guest kernel is present."
+	}))
 	return m, nil
 }
 
@@ -214,14 +233,19 @@ func (m *Manager) lookup(id string) (Container, Backend, error) {
 	if id == "" {
 		return Container{}, nil, fmt.Errorf("container id is required")
 	}
-	items, err := m.List()
-	if err != nil {
-		return Container{}, nil, err
-	}
-	for _, c := range items {
-		if c.ID == id || c.Name == id {
-			b, err := m.backend(c.Backend)
-			return c, b, err
+	for _, backendID := range m.order {
+		b := m.backends[backendID]
+		if !b.Info().Available {
+			continue
+		}
+		items, err := b.List()
+		if err != nil {
+			return Container{}, nil, err
+		}
+		for _, c := range items {
+			if c.ID == id || c.Name == id {
+				return c, b, nil
+			}
 		}
 	}
 	return Container{}, nil, fmt.Errorf("container %s not found", id)

@@ -16,6 +16,7 @@
 | Restore a service, migrate a server or recover after loss | [Backup and recovery](server-recovery.md) |
 | Pick a desktop, compatibility runtime or ISO workflow | [Guest environments](guests.md) |
 | Manage images, containers, volumes and Compose | [Containers](containers.md) |
+| Connect a separate Rosetta, Podroid or Linxr module | [Container modules](container-modules.md) |
 | Install Arch Linux ARM, use Aurora or try Wine | [DroidX](droidx.md) |
 | Find corresponding source for packaged kernel or VM binaries | [Corresponding source](corresponding-source.md) |
 | Check an image or understand catalogue signatures | [Image Store](image-store.md) |

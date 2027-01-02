@@ -90,11 +90,54 @@ func TestUnavailableBackendsStayListed(t *testing.T) {
 	if !found["userspace"].Available {
 		t.Fatal("userspace backend should be available")
 	}
-	if found["podroid"].Available || found["rosetta"].Available || found["linxr"].Available {
-		t.Fatal("future backends must stay unavailable")
+	if found["rosetta"].Available {
+		t.Fatal("rosetta must stay unavailable until its separate module answers")
 	}
 	if _, err := m.Pull(context.Background(), PullRequest{Reference: "alpine", Backend: "rosetta"}); err == nil {
 		t.Fatal("rosetta pull should fail")
+	}
+}
+
+func TestSeparateModuleBackend(t *testing.T) {
+	dir := t.TempDir()
+	engine, err := newUserspace(filepath.Join(dir, "engine"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(dir, "containers", "modules", "rosetta.sock")
+	ln, err := ServeModule(socket, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	t.Setenv("DROIDVE_MODULE_ROSETTA_SOCKET", socket)
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info BackendInfo
+	for _, b := range m.Backends() {
+		if b.ID == "rosetta" {
+			info = b
+		}
+	}
+	if !info.Available {
+		t.Fatalf("rosetta module should answer: %s", info.Detail)
+	}
+	archive := filepath.Join(dir, "root.tar")
+	writeFixtureTar(t, archive)
+	if _, err := m.Pull(context.Background(), PullRequest{Reference: archive, Backend: "rosetta"}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := m.Run(context.Background(), RunRequest{Name: "mod", Image: archive, Backend: "rosetta", Command: []string{"/hello.sh"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Status != "running" {
+		t.Fatalf("module run status %s %s", c.Status, c.Error)
+	}
+	if _, err := m.Stop(context.Background(), c.ID); err != nil {
+		t.Fatal(err)
 	}
 }
 
