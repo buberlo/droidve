@@ -17,7 +17,7 @@ The controller exposes a Containers API on each worker:
 
 The default backend is **DroidVE userspace**. It unpacks an image and starts the command under the worker identity. It does not create kernel namespaces. Treat every image as trusted.
 
-If `docker` or `podman` is installed on a Linux worker, those backends become available. Podroid, Rosetta and Linxr are registered and stay unavailable until their license and device constraints are resolved.
+If `docker` or `podman` is installed on a Linux worker, those backends become available. Podroid, Rosetta and Linxr are separate module processes. See [Separate container modules](container-modules.md). They stay unavailable until their socket answers and the required guest kernel is present.
 
 ## Use
 
