@@ -234,6 +234,7 @@ void install_seccomp_and_signals(bool use_guest_altstack) {
         __NR_rt_sigaction,
         __NR_rt_sigprocmask,
         __NR_rt_sigsuspend,
+        __NR_sigaltstack,
 #ifdef __NR_seccomp
         __NR_seccomp,
 #endif

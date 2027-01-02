@@ -42,6 +42,7 @@ struct PlxState {
     char phone_dir[kMaxPath];
     size_t phone_dir_len;
     char exe_vpath[kMaxPath];
+    char runtime_exe[kMaxPath];
     char cwd_vpath[kMaxPath];
 
     uint64_t page_size;
@@ -57,6 +58,12 @@ struct PlxState {
 
     uint64_t altstack_base;
     uint64_t altstack_size;
+    uint64_t cmdline_base;
+    uint64_t cmdline_cap;
+    uint64_t cmdline_len;
+    uint64_t auxv_base;
+    uint64_t auxv_cap;
+    uint64_t auxv_len;
 
     uint32_t vuid;
     uint32_t veuid;

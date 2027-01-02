@@ -5,6 +5,8 @@
 #include <linux/openat2.h>
 #include <linux/sched.h>
 #include <signal.h>
+#include <linux/memfd.h>
+#include <linux/prctl.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
@@ -20,17 +22,285 @@
 #include "state.hpp"
 #include "sysvshm.hpp"
 
+#include <atomic>
+
 namespace plx {
 
 namespace {
 
 constexpr uint64_t kSigBitSys = 1ull << (SIGSYS - 1);
 
+bool is_self_proc_file(const char* vpath, const char* leaf) {
+    if (rt_strncmp(vpath, "/proc/self/", 11) == 0) return rt_strcmp(vpath + 11, leaf) == 0;
+    if (rt_strncmp(vpath, "/proc/thread-self/", 18) == 0) return rt_strcmp(vpath + 18, leaf) == 0;
+    if (rt_strncmp(vpath, "/proc/", 6) != 0) return false;
+    uint64_t pid = 0;
+    const char* p = vpath + 6;
+    int cur = static_cast<int>(raw_syscall0(__NR_getpid));
+    if (!rt_dec_to_u64(p, pid) || static_cast<int>(pid) != cur) return false;
+    while (*p >= '0' && *p <= '9') ++p;
+    if (*p != '/') return false;
+    return rt_strcmp(p + 1, leaf) == 0;
+}
+
+long open_guest_bytes(int flags, const char* name, uint64_t base, uint64_t len) {
+    if ((flags & O_ACCMODE) != O_RDONLY) return -EACCES;
+    if (!base || len == 0) return -ENOENT;
+    long fd = raw_syscall2(__NR_memfd_create, reinterpret_cast<long>(name),
+                           (flags & O_CLOEXEC) ? MFD_CLOEXEC : 0);
+    if (fd < 0) return fd;
+    const char* data = reinterpret_cast<const char*>(base);
+    size_t left = static_cast<size_t>(len);
+    while (left) {
+        long n = raw_syscall3(__NR_write, fd, reinterpret_cast<long>(data), static_cast<long>(left));
+        if (n <= 0) {
+            raw_syscall1(__NR_close, fd);
+            return n < 0 ? n : -EIO;
+        }
+        data += n;
+        left -= static_cast<size_t>(n);
+    }
+    raw_syscall3(__NR_lseek, fd, 0, SEEK_SET);
+    return fd;
+}
+
+long open_guest_cmdline(int flags) {
+    return open_guest_bytes(flags, "cmdline", g_state.cmdline_base, g_state.cmdline_len);
+}
+
+long open_guest_auxv(int flags) {
+    return open_guest_bytes(flags, "auxv", g_state.auxv_base, g_state.auxv_len);
+}
+
+// rustix reads AT_EXECFN with prctl(PR_GET_AUXV), which returns the kernel's
+// saved vector from the runtime exec. That vector still names droidve-runtime.
+long handle_get_auxv(void* buf, size_t size) {
+    if (!buf) return -EFAULT;
+    if (!g_state.auxv_base || g_state.auxv_len == 0) return -ENOENT;
+    size_t full = static_cast<size_t>(g_state.auxv_len);
+    size_t copy = size < full ? size : full;
+    rt_memcpy(buf, reinterpret_cast<const void*>(g_state.auxv_base), copy);
+    return static_cast<long>(full);
+}
+
+void rewrite_maps_path(char* path, size_t cap) {
+    if (g_state.runtime_exe[0] && rt_strcmp(path, g_state.runtime_exe) == 0 && g_state.exe_vpath[0] == '/') {
+        rt_str_copy(path, cap, g_state.exe_vpath);
+        return;
+    }
+    char guest[kMaxPath];
+    if (host_to_guest_path(path, guest, sizeof(guest)) == 0) rt_str_copy(path, cap, guest);
+}
+
+long open_guest_maps(int flags) {
+    if ((flags & O_ACCMODE) != O_RDONLY) return -EACCES;
+    long src = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>("/proc/self/maps"), O_RDONLY | O_CLOEXEC, 0);
+    if (src < 0) return src;
+    constexpr size_t kCap = 1 << 20;
+    long mapped = raw_syscall6(__NR_mmap, 0, static_cast<long>(kCap), PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mapped < 0 && mapped > -4096) {
+        raw_syscall1(__NR_close, src);
+        return mapped;
+    }
+    char* in = reinterpret_cast<char*>(mapped);
+    size_t n = 0;
+    while (n + 1 < kCap) {
+        long r = raw_syscall3(__NR_read, src, reinterpret_cast<long>(in + n), static_cast<long>(kCap - 1 - n));
+        if (r < 0) {
+            raw_syscall2(__NR_munmap, mapped, static_cast<long>(kCap));
+            raw_syscall1(__NR_close, src);
+            return r;
+        }
+        if (r == 0) break;
+        n += static_cast<size_t>(r);
+    }
+    raw_syscall1(__NR_close, src);
+    in[n] = '\0';
+
+    long outm = raw_syscall6(__NR_mmap, 0, static_cast<long>(kCap), PROT_READ | PROT_WRITE,
+                             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (outm < 0 && outm > -4096) {
+        raw_syscall2(__NR_munmap, mapped, static_cast<long>(kCap));
+        return outm;
+    }
+    char* out = reinterpret_cast<char*>(outm);
+    size_t used = 0;
+    char* line = in;
+    while (*line && used + 1 < kCap) {
+        char* nl = line;
+        while (*nl && *nl != '\n') ++nl;
+        char saved = *nl;
+        *nl = '\0';
+        char* path = nullptr;
+        for (char* p = line; *p; ++p) {
+            if (*p == '/' && (p == line || p[-1] == ' ')) path = p;
+        }
+        char rewritten[kMaxPath];
+        if (path && rt_strlen(path) < sizeof(rewritten)) {
+            rt_str_copy(rewritten, sizeof(rewritten), path);
+            rewrite_maps_path(rewritten, sizeof(rewritten));
+            size_t prefix = static_cast<size_t>(path - line);
+            if (used + prefix + rt_strlen(rewritten) + 2 < kCap) {
+                rt_memcpy(out + used, line, prefix);
+                used += prefix;
+                size_t plen = rt_strlen(rewritten);
+                rt_memcpy(out + used, rewritten, plen);
+                used += plen;
+            }
+        } else if (used + rt_strlen(line) + 2 < kCap) {
+            size_t llen = rt_strlen(line);
+            rt_memcpy(out + used, line, llen);
+            used += llen;
+        }
+        out[used++] = '\n';
+        *nl = saved;
+        line = saved ? nl + 1 : nl;
+    }
+    raw_syscall2(__NR_munmap, mapped, static_cast<long>(kCap));
+    long fd = open_guest_bytes(flags, "maps", static_cast<uint64_t>(outm), used);
+    raw_syscall2(__NR_munmap, outm, static_cast<long>(kCap));
+    return fd;
+}
+
+// Rust and other guests install a minimum-size alternate stack. SIGSYS uses
+// SA_ONSTACK, and resolve_path does not fit on that stack. Enlarge undersized
+// stacks and keep reporting the stack the guest asked for.
+struct AltView {
+    int tid;
+    uint64_t owned;
+    uint64_t owned_size;
+    void* guest_sp;
+    size_t guest_size;
+    bool used;
+};
+
+constexpr size_t kAltViews = 128;
+AltView g_alt_views[kAltViews];
+std::atomic<uint32_t> g_alt_lock{0};
+
+void alt_lock() {
+    while (g_alt_lock.exchange(1, std::memory_order_acquire) != 0) {
+    }
+}
+void alt_unlock() { g_alt_lock.store(0, std::memory_order_release); }
+
+int current_tid() { return static_cast<int>(raw_syscall0(__NR_gettid)); }
+
+AltView* find_alt_view(int tid, bool create) {
+    AltView* free_slot = nullptr;
+    for (size_t i = 0; i < kAltViews; ++i) {
+        if (g_alt_views[i].used && g_alt_views[i].tid == tid) return &g_alt_views[i];
+        if (!g_alt_views[i].used && !free_slot) free_slot = &g_alt_views[i];
+    }
+    if (!create || !free_slot) return nullptr;
+    free_slot->tid = tid;
+    free_slot->used = true;
+    free_slot->owned = 0;
+    free_slot->owned_size = 0;
+    free_slot->guest_sp = nullptr;
+    free_slot->guest_size = 0;
+    return free_slot;
+}
+
+void fill_old_altstack(stack_t* old_ss, const stack_t& kernel_old, const AltView* view) {
+    if (!old_ss) return;
+    if (view && view->owned) {
+        old_ss->ss_sp = view->guest_sp;
+        old_ss->ss_size = view->guest_size;
+        old_ss->ss_flags = kernel_old.ss_flags;
+    } else {
+        *old_ss = kernel_old;
+    }
+}
+
+void drop_alt_view(AltView* view) {
+    if (!view) return;
+    if (view->owned) {
+        raw_syscall2(__NR_munmap, static_cast<long>(view->owned), static_cast<long>(view->owned_size));
+    }
+    view->used = false;
+    view->owned = 0;
+    view->owned_size = 0;
+}
+
+long handle_sigaltstack(const stack_t* ss, stack_t* old_ss) {
+    const int tid = current_tid();
+    stack_t kernel_old{};
+    if (!ss) {
+        long r = raw_syscall2(__NR_sigaltstack, 0, reinterpret_cast<long>(&kernel_old));
+        if (r == 0 && old_ss) {
+            alt_lock();
+            fill_old_altstack(old_ss, kernel_old, find_alt_view(tid, false));
+            alt_unlock();
+        }
+        return r;
+    }
+
+    stack_t req = *ss;
+    if (req.ss_flags & SS_DISABLE) {
+        long r = raw_syscall2(__NR_sigaltstack, reinterpret_cast<long>(&req),
+                              reinterpret_cast<long>(old_ss ? &kernel_old : nullptr));
+        if (r == 0) {
+            alt_lock();
+            AltView* view = find_alt_view(tid, false);
+            fill_old_altstack(old_ss, kernel_old, view);
+            drop_alt_view(view);
+            alt_unlock();
+        }
+        return r;
+    }
+
+    stack_t installed = req;
+    uint64_t owned = 0;
+    if (req.ss_size < kAltStackSize) {
+        long mapped = raw_syscall6(__NR_mmap, 0, static_cast<long>(kAltStackSize),
+                                   PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (mapped < 0 && mapped > -4096) return mapped;
+        owned = static_cast<uint64_t>(mapped);
+        installed.ss_sp = reinterpret_cast<void*>(owned);
+        installed.ss_size = kAltStackSize;
+        installed.ss_flags = req.ss_flags & ~SS_DISABLE;
+    }
+
+    long r = raw_syscall2(__NR_sigaltstack, reinterpret_cast<long>(&installed),
+                          reinterpret_cast<long>(old_ss ? &kernel_old : nullptr));
+    if (r < 0) {
+        if (owned) raw_syscall2(__NR_munmap, static_cast<long>(owned), static_cast<long>(kAltStackSize));
+        return r;
+    }
+
+    alt_lock();
+    AltView* view = find_alt_view(tid, owned != 0);
+    fill_old_altstack(old_ss, kernel_old, view);
+    if (view && view->owned && view->owned != owned) {
+        raw_syscall2(__NR_munmap, static_cast<long>(view->owned), static_cast<long>(view->owned_size));
+        view->owned = 0;
+        view->owned_size = 0;
+    }
+    if (owned && view) {
+        view->owned = owned;
+        view->owned_size = kAltStackSize;
+        view->guest_sp = req.ss_sp;
+        view->guest_size = req.ss_size;
+    } else if (owned) {
+        // Table full: keep the enlarged stack installed and leave it untracked.
+    } else if (view) {
+        drop_alt_view(view);
+    }
+    alt_unlock();
+    return 0;
+}
+
 long handle_openat(int dirfd, const char* path, int flags, uint32_t mode) {
     char host[kMaxPath];
+    char vpath[kMaxPath];
     bool follow = (flags & O_NOFOLLOW) == 0;
-    int rc = resolve_path(dirfd, path, host, sizeof(host), follow);
+    int rc = resolve_path(dirfd, path, host, sizeof(host), follow, nullptr, vpath, sizeof(vpath));
     if (rc < 0) return rc;
+    if (is_self_proc_file(vpath, "cmdline")) return open_guest_cmdline(flags);
+    if (is_self_proc_file(vpath, "auxv")) return open_guest_auxv(flags);
+    if (is_self_proc_file(vpath, "maps")) return open_guest_maps(flags);
     bool creat = (flags & O_CREAT) != 0;
     uint32_t host_mode = (g_state.fakeroot && creat) ? (mode | 0600u) : mode;
     long r = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(host), flags, host_mode);
@@ -565,6 +835,9 @@ long dispatch_syscall(ucontext_t* uc) {
         case __NR_rt_sigaction:
             if (static_cast<int>(a0) == SIGSYS) return 0;  // Never let guest overwrite our handler!
             return raw_syscall4(__NR_rt_sigaction, a0, a1, a2, a3);
+        case __NR_sigaltstack:
+            return handle_sigaltstack(reinterpret_cast<const stack_t*>(a0),
+                                      reinterpret_cast<stack_t*>(a1));
         case __NR_rt_sigprocmask: {
             if (a3 != 8) return -EINVAL;
             uint64_t cur = 0;
@@ -642,6 +915,9 @@ long dispatch_syscall(ucontext_t* uc) {
             if (a0 == PR_SET_SECCOMP) return -ENOSYS;
             if (a0 == PR_GET_SECCOMP) return 0;
             if (a0 == PR_SET_NO_NEW_PRIVS) return 0;
+#ifdef PR_GET_AUXV
+            if (a0 == PR_GET_AUXV) return handle_get_auxv(reinterpret_cast<void*>(a1), static_cast<size_t>(a2));
+#endif
             return raw_syscall5(__NR_prctl, a0, a1, a2, a3, a4);
 
         // ---- SysV SHM ----
@@ -656,6 +932,12 @@ long dispatch_syscall(ucontext_t* uc) {
 }
 
 }  // namespace
+
+void reset_altstack_views() {
+    alt_lock();
+    for (size_t i = 0; i < kAltViews; ++i) drop_alt_view(&g_alt_views[i]);
+    alt_unlock();
+}
 
 }  // namespace plx
 

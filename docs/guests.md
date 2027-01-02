@@ -6,7 +6,7 @@ Choose the workload first. A desktop that resembles a full operating system can 
 
 ## Linux services
 
-Use **App Store** or **New Guest → Linux service** for the [server catalogue](catalogue.md). The PocketLinux-derived runtime gives each instance its own root filesystem and process context. System calls still use the host kernel. A guest shell reporting root does not give the app Android root permissions. Check actual device access before designing around privileged networking, hardware discovery or kernel modules.
+Use **App Store** or **New Guest → Linux service** for the [server catalogue](catalogue.md). Ubuntu Base 26.04 is an experimental shell on that same runtime. The PocketLinux-derived runtime gives each instance its own root filesystem and process context. System calls still use the host kernel. A guest shell reporting root does not give the app Android root permissions. Check actual device access before designing around privileged networking, hardware discovery or kernel modules.
 
 ## Linux desktop with its own kernel
 
