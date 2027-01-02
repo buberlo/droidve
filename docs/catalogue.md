@@ -18,8 +18,9 @@ This is the 1 January 2027 preview checkpoint. In **App Store**, search by appli
 | Debian | Passed | Pass | A Debian shell returned its OS ID and a random file after both starts. This run used the bundled ARM64 base. |
 | Ubuntu | Passed | Pass | Ubuntu Base returned the saved file in a fresh shell and in the restored copy. |
 | Alpine | Passed | Pass | The minimal shell retained its file. An earlier drill also checked three incremental recovery points. |
+| Ubuntu Base 26.04 | Untested | Open | Experimental 26.04.1 shell on the same Linux runtime. Not yet installed on the Astra. |
 
-These templates share Android's kernel. For a graphical guest with a separate Linux kernel see [DroidX](droidx.md).
+These templates share Android's kernel. For a graphical guest with a separate Linux kernel see [DroidX](droidx.md). Ubuntu 26.04 follows the Cortex request for that Ubuntu release. It does not include the Cortex hook library.
 
 ## Development
 

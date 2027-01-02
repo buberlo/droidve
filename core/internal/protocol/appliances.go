@@ -118,6 +118,16 @@ func ResolveImageURL(rawURL, arch string) string {
 	return strings.ReplaceAll(rawURL, "{arch}", NormalizeArch(arch))
 }
 
+// ubuntu2604 is the experimental Ubuntu Base 26.04.1 shell. It uses the same
+// Linux runtime as the tested 24.04 guest. It does not package the Cortex
+// LD_PRELOAD engine.
+func ubuntu2604() ApplianceManifest {
+	a := linuxShell("ubuntu-2604", "Ubuntu Base 26.04", "26.04.1", "https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04.1-base-arm64.tar.gz", "5a1906794ced63a71a8119c3f211ef5f0bbe0a243001b4bbd41fdf80c5b219fd")
+	a.Metadata.Description = "Experimental Ubuntu Base 26.04.1 LTS shell on the existing Linux runtime. Shares the Android host kernel. This is not the Cortex terminal engine."
+	a.License = ApplianceLicense{Image: "Ubuntu base, Canonical", Notes: "Official Ubuntu Base tarball. Cortex itself is Apache-2.0 and is not bundled."}
+	return a
+}
+
 // BuiltinAppliances returns the default catalog shipped inside the controller binary.
 func linuxShell(id, name, version, url, digest string) ApplianceManifest {
 	return ApplianceManifest{APIVersion: "droidve/v1", Kind: "Appliance",
@@ -132,6 +142,7 @@ func BuiltinAppliances() []ApplianceManifest {
 	return []ApplianceManifest{
 		linuxShell("alpine", "Alpine Linux", "3.25.1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz", "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964"),
 		linuxShell("ubuntu", "Ubuntu Base", "24.04.5", "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz", "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2"),
+		ubuntu2604(),
 		DroidX(),
 		{
 			APIVersion: "droidve/v1",
