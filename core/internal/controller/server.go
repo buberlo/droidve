@@ -303,6 +303,8 @@ func (s *Server) buildRouter() http.Handler {
 	mux.Handle("POST /api/v1/media", auth(http.HandlerFunc(s.handleImportUserMedia)))
 	mux.Handle("GET /api/v1/media/{id}", auth(http.HandlerFunc(s.handleUserMediaFile)))
 	mux.Handle("DELETE /api/v1/media/{id}", auth(http.HandlerFunc(s.handleDeleteUserMedia)))
+	mux.Handle("GET /api/v1/modules", auth(http.HandlerFunc(s.handleListGuestModules)))
+	mux.Handle("POST /api/v1/modules/{id}/start", auth(http.HandlerFunc(s.handleStartGuestModule)))
 	mux.Handle("GET /api/v1/auth/tokens", auth(http.HandlerFunc(s.handleListTokens)))
 	mux.Handle("DELETE /api/v1/auth/tokens/{id}", auth(http.HandlerFunc(s.handleRevokeToken)))
 	mux.Handle("POST /api/v1/auth/tokens", auth(http.HandlerFunc(s.handleCreateToken)))
