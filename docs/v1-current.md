@@ -1044,3 +1044,54 @@ The longer installation attempt reported progress through the registry layers. T
 ### 360 — Editor evidence
 
 The Mac used temporary ADB forwarding to the isolated code-server guest. Chrome created proof.txt, edited it and reopened it after saving. New authenticated browser contexts read the expected text after restart and from the separately restored guest. See web360.log. This brings same-build coverage to eight applications. No result here qualifies unrestricted network access or the production signer.
+
+### 361 — Published rc.1 fresh installation and catalogue run, 2 January 2027
+
+The published v0.9.11-rc.1 APK SHA-256 matched SHA256SUMS.txt and [the release record](release.md): fa3c0837c8f49daf124b2a69b4b1832f98e538b75559d7a99e37fcc868756039.
+
+| APK | Signer | Certificate SHA-256 |
+| --- | --- | --- |
+| Earlier 0.9.11-dev (code 9) | CN=DroidVE Debug, OU=DroidVE, O=DroidVE, C=DE (RSA 2048) | de778ad0d16582536a44615463cb2adeb1663e2a3d290a97521475004531c8a9 |
+| Published v0.9.11-rc.1 (code 10) | CN=DroidVE Android Release, O=DroidVE (RSA 4096) | eb4d761fc41197865265d2fe2fec0e21366a737fc8c9ae8fdfa0c1796b2bd2fc |
+
+The different certificates prevent an in-place update from the debug-signed development build. The owner chose to install rc.1 fresh, without a backup, and removed the previous development installation and its data. This run therefore provides no evidence for an upgrade, migration or rollback. The installed package on the REDMAGIC Astra NP05J (Android 16, REDMAGICOS11.0.8_NP05J_EU) reports version code 10, is not marked debuggable, and its APK SHA-256 matched the published file.
+
+First-run setup started a local controller and worker through **Start server**, with notifications and background activity allowed. The Mac reached the HTTPS dashboard through ADB forwarding and over the LAN. The TLS certificate SHA-256 fingerprint matched the one shown in **Host → Node settings**, and signing in with the generated administrator password succeeded.
+
+Each installed test guest was removed after its test. Alpine was restored with the Recovery Kit; the other service restores used a separate backup password. Mac clients used ADB forwarding. A **Limited** result includes services whose lifecycle and encrypted restore worked but whose application-specific data check was not performed, as well as the known Android limitations.
+
+**Summary:** 9 Passed, 15 Limited, 2 Failed and 0 Untested among the 26 catalogue entries; DroidX: Limited.
+
+| Entry | rc.1 result | Evidence and limitations |
+| --- | --- | --- |
+| Debian | Passed | Fresh install, console os-release & proof file, restart readback, encrypted backup & restore (password), cleanup (30s) |
+| Ubuntu | Passed | Fresh install, console os-release & proof file, restart readback, encrypted backup & restore (password), cleanup (27s) |
+| Alpine | Passed | Fresh install, console os-release & proof file, restart readback, encrypted backup & restore (kit), cleanup (16s) |
+| PostgreSQL | Passed | Fresh install, Mac SCRAM-SHA-256 (postgres/postgres) SQL commit & readback over ADB forward, restart, encrypted backup & restore on port 14212, cleanup (47s) |
+| Redis | Passed | Fresh install, authenticated SET/SAVE/GET over ADB forward, restart readback, encrypted backup & restore on port 14210, cleanup (18s) |
+| Gitea | Failed | Fresh installation failed with HTTP 400: gitea-debian13-arm64.tar.gz was not found on the controller (HTTP 404). The error asks the user to build the image with scripts/build_appliances.sh. |
+| code-server | Limited | Fresh install, authenticated HTTP /login via controller proxy, restart & encrypted backup/restore on port 14203, cleanup (44s). Authenticated login was checked, but saving and reading editor data was not. |
+| Mosquitto | Passed | Fresh install, authenticated (admin) QoS 1 retained publish/subscribe over ADB forward, restart readback, encrypted backup & restore on port 14211, cleanup (15s) |
+| Node-RED | Passed | Fresh install, / HTTP 200; HTTP flow /rc1test returned RC1-NODERED-OK, restart (HTTP 200), encrypted backup & restore on port 14221 (HTTP 200), cleanup (60s) |
+| Home Assistant | Limited | Fresh install, / HTTP 200, restart (HTTP 200), encrypted backup & restore on port 14226 (HTTP 200), cleanup (251s); Android restricts adapter discovery; no physical radio pairing |
+| AdGuard Home | Limited | Fresh install, Web UI via proxy (HTTP 200), restart, encrypted backup & restore on port 14202 (HTTP 200), cleanup (21s); Android denies port 53 (custom DNS port required) |
+| Pi-hole | Limited | Fresh install, /admin/ HTTP 200, restart (HTTP 200), encrypted backup & restore on port 14229 (HTTP 200), cleanup (28s); custom non-53 DNS port on Android |
+| WireGuard | Limited | Controller API created a temporary WireGuard grant and revoked it. Revocation was verified. No tunnel traffic was tested. |
+| Nextcloud | Limited | Fresh install, /status.php HTTP 200, restart (HTTP 200), encrypted backup & restore on port 14228 (HTTP 200), cleanup (129s). Only /status.php was checked; WebDAV upload was not tested. |
+| Syncthing | Limited | Fresh install, Web UI reachable via proxy (HTTP 200), restart, encrypted backup & restore on port 14200 (HTTP 200), cleanup (22s). Only the web UI was checked; pairing and file synchronization were not tested. |
+| File Browser | Passed | Fresh install, authenticated 64 KiB upload/download SHA-256 verified, restart readback, encrypted backup & restore on port 14002, cleanup (23s) |
+| Immich | Limited | Fresh photo stack (Immich, PostgreSQL=True, Redis=True), /api/server/ping HTTP 200; admin login and server config HTTP 200; restart and encrypted restore into a separate Immich guest on port 14230 using the original database services; photo upload and a full three-service restore were not tested (104s); all test guests removed |
+| PhotoPrism | Limited | Fresh install, /api/v1/status HTTP 200 & session auth (HTTP 200->200), restart, encrypted backup & restore on port 14204, cleanup (118s). API status and authenticated session were checked; photo import was not tested. |
+| Jellyfin | Limited | Fresh install, /health HTTP 200, restart (HTTP 200), encrypted backup & restore on port 14224 (HTTP 200), cleanup (102s). Only /health was checked; media playback was not tested. |
+| Navidrome | Passed | Fresh install, /ping HTTP 200 + admin account created (HTTP 200) & authenticated login persisted across restart and encrypted restore on port 14201, cleanup (22s) |
+| Audiobookshelf | Limited | Fresh install, /healthcheck HTTP 200, restart (HTTP 200), encrypted backup & restore on port 14223 (HTTP 200), cleanup (63s). Only /healthcheck was checked; audio playback was not tested. |
+| llama.cpp | Failed | Fresh installation failed with HTTP 400: llama-cpp-debian13-arm64.tar.gz was not found on the controller (HTTP 404). The error asks the user to build the image with scripts/build_appliances.sh. |
+| Open WebUI | Limited | Fresh install, /health HTTP 200, restart (HTTP 200), encrypted backup & restore on port 14227 (HTTP 200), cleanup (386s); standalone (llama.cpp unbundled). Only /health was checked in standalone mode; model replies were not tested because llama.cpp could not be installed. |
+| Vaultwarden | Limited | Fresh install, / HTTP 200; /alive HTTP 200, restart (HTTP 200), encrypted backup & restore on port 14220 (HTTP 200), cleanup (35s). Only the web UI and /alive endpoint were checked; vault data was not tested. |
+| Uptime Kuma | Limited | Fresh install, / HTTP 200, restart (HTTP 200), encrypted backup & restore on port 14225 (HTTP 200), cleanup (190s). Only the web UI was checked; no monitor was created. |
+| Grafana | Limited | Fresh install, /api/health HTTP 200; /api/health database=ok, restart (HTTP 200), encrypted backup & restore on port 14222 (HTTP 200), cleanup (107s). Only /api/health was checked; dashboard or database data was not written. |
+| DroidX (additional desktop) | Limited | Fresh install and User-Mode Linux boot of Arch Linux ARM; console proof file persisted across stop/start; desktop API returned a frame; encrypted restore into a separate guest read back the file; all test guests removed. Wine and interactive graphics were not tested. |
+
+The fresh controller offered only debian13-minimal-arm64.tar.gz in /api/v1/images. Gitea and llama.cpp refer to local controller images and could not be installed. Bundle these two images or provide a verified download path before 1.0.
+
+The locked 72-hour run was skipped for now by owner decision. Production signing and distribution review remain open. No production release is approved.
