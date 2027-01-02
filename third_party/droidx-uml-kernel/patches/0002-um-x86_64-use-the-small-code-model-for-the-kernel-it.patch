@@ -1,0 +1,33 @@
+From 849283b734eaca61c035b6003cc6a4e6fe10bb8d Mon Sep 17 00:00:00 2001
+From: ecooxai <266546321+ecooxai@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 17:26:05 +0000
+Subject: [PATCH 02/16] um: x86_64: use the small code model for the kernel
+ itself
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/x86/Makefile.um | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/arch/x86/Makefile.um b/arch/x86/Makefile.um
+index bdab68b3c..9d90c02f5 100644
+--- a/arch/x86/Makefile.um
++++ b/arch/x86/Makefile.um
+@@ -63,7 +63,13 @@ endif
+ # subarch. It is an x86-64 requirement, not a 64-bit one: aarch64's small code
+ # model already spans +/-4GB, and clang rejects -mcmodel=large together with the
+ # PIC that UML builds with.
+-KBUILD_CFLAGS += -mcmodel=large
++#
++# Only modules need it, as they are far from the kernel, which itself is below
++# 2GB. With clang the large model also puts the kernel's data into .ldata and
++# .lbss, which the linker script leaves between __start_rodata and
++# __end_rodata: mark_rodata_ro() then takes away the interrupt stacks.
++KBUILD_CFLAGS_KERNEL += -mcmodel=small -fno-pic
++KBUILD_CFLAGS_MODULE += -mcmodel=large
+ 
+ KBUILD_CFLAGS += -fno-builtin -m64
+ 
+-- 
+2.56.1
+

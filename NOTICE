@@ -53,9 +53,27 @@ SUCH DAMAGE.
 
 The separate ARM64 User-Mode Linux kernel and kernel stub are from the
 DroidX v0.1-beta release (https://github.com/ecooxai/droidx). The kernel
-and its patches are GPL version 2. See assets/licenses/uml/sources.json.
-DroidVE implements its own launcher. The DroidX application, artwork and
-guest disk are not bundled. The optional Arch disk downloads from upstream.
+and its patches are GPL version 2. Complete corresponding source is:
+
+* linux-um-arm64 at commit 32e5e10b81d8882bdaf77b71e4106a941840c750
+  (https://github.com/zalexdev/linux-um-arm64/tree/32e5e10b81d8882bdaf77b71e4106a941840c750)
+* DroidX kernel patches, ldroid.config, arm64.config and build-kernel.sh
+  from DroidX commit bc0e3cc6db913328006a3f4760c62a4f32731f27, copied in
+  third_party/droidx-uml-kernel/
+* Packaged binary digests and the same source pointers in
+  assets/licenses/uml/sources.json inside the APK
+
+See docs/corresponding-source.md. DroidVE implements its own launcher.
+The DroidX application, artwork and guest disk are not bundled. The
+optional Arch disk downloads from upstream.
+
+The worker embeds a patched Pi-hole FTL v6.9.1 ARM64 executable under the
+European Union Public Licence v. 1.2. Corresponding source is the FTL
+v6.9.1 archive
+(https://codeload.github.com/pi-hole/FTL/tar.gz/refs/tags/v6.9.1,
+SHA-256 7698705feac1eb69f25ed69f374cfe5e84428bd13bfd0c2e8da262c87835d3bd)
+plus core/internal/runtime/pihole/loopback.patch and the build notes in
+that directory.
 
 The Home Assistant worker includes PyCA cryptography 50.0.2, built from
 unmodified upstream sources (Apache-2.0 OR BSD-3-Clause). The wheel includes
@@ -67,8 +85,10 @@ For builds including the optional Android VM runtime, see
 assets/licenses/vm/components.json for package URLs, SHA-256 digests,
 archive member matches and references to bundled notice files. Termux
 license links are resolved using the pinned termux-licenses package.
-Firmware notices are also included under assets/qemu. The inventory
-identifies binary inputs and is not an offer of corresponding source.
-For libdw and qemu-system-aarch64-headless, the VM inventory also
-identifies upstream notices extracted from elfutils and QEMU releases.
-See docs/vm-testing.md for the source verification procedure.
+Firmware notices are also included under assets/qemu. Corresponding source
+for QEMU 11.1.4 and elfutils 0.197 is the upstream release archive plus the
+Termux patches and recipes at termux-packages revision
+c9944c13f5ee3331ef6c4584c3e874d2b9e4ae3f, recorded in scripts/vm-sources.json.
+Other VM package sources are the upstream archives named by the inventory
+and those Termux recipes. See docs/corresponding-source.md and
+docs/vm-testing.md for the source verification procedure.

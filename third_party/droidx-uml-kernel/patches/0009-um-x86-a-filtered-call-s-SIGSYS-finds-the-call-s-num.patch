@@ -1,0 +1,34 @@
+From 6e5464459af996b28c62a85310fa590b558ea907 Mon Sep 17 00:00:00 2001
+From: ecooxai <266546321+ecooxai@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 18:25:06 +0000
+Subject: [PATCH 09/16] um: x86: a filtered call's SIGSYS finds the call's
+ number in its register
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/um/include/asm/syscall-generic.h | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/arch/um/include/asm/syscall-generic.h b/arch/um/include/asm/syscall-generic.h
+index bcd73bcfe..be4b2a89d 100644
+--- a/arch/um/include/asm/syscall-generic.h
++++ b/arch/um/include/asm/syscall-generic.h
+@@ -29,7 +29,14 @@ static inline void syscall_set_nr(struct task_struct *task, struct pt_regs *regs
+ static inline void syscall_rollback(struct task_struct *task,
+ 				    struct pt_regs *regs)
+ {
+-	/* do nothing */
++	/*
++	 * The handler of a SIGSYS from a seccomp filter finds the registers as
++	 * they were at the call. Where the return value was seeded with -ENOSYS
++	 * that needs the number put back; Chromium's sandbox checks it.
++	 */
++#ifdef CONFIG_UML_X86
++	PT_REGS_SET_SYSCALL_RETURN(regs, PT_REGS_SYSCALL_NR(regs));
++#endif
+ }
+ 
+ static inline long syscall_get_error(struct task_struct *task,
+-- 
+2.56.1
+

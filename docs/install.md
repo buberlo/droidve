@@ -6,14 +6,14 @@ Use an ARM64 Android device on a trusted LAN. The APK requires Android 8 or late
 
 ## First launch
 
-1. Install the combined DroidVE APK from your trusted build. For an existing server, back up first and update in place with the same signing identity. If Android rejects the update, stop and check the package and signer. Uninstalling can erase server data.
+1. Install the combined DroidVE APK from a trusted build. The latest published package is [v0.9.11-rc.1](https://github.com/buberlo/droidve/releases/tag/v0.9.11-rc.1) (`DroidVE.apk` and `SHA256SUMS.txt`). That exact APK has not yet been installed on the reference REDMAGIC Astra. For an existing server, back up first and update in place with the same signing identity. If Android rejects the update, stop and check the package and signer. Uninstalling can erase server data.
 2. Open **Set up your home server**. Check the server name and free storage. Select whether to start at boot. Review notifications and battery settings. Android may still stop background work.
 3. Choose **Start server** to run the controller and worker on Android. **Join a server** connects a worker to an existing controller. For a replacement device, read [Server recovery](server-recovery.md) before choosing **Restore**.
 4. The local dashboard signs in automatically. Anyone with access to the unlocked app can administer the server. Keep the device protected.
 
 ## Connect a browser
 
-Copy the HTTPS address shown on the tablet with **Copy URL**. Open it on a computer on the same LAN. The usual address is `https://<tablet-ip>:8443`. If Wi-Fi changes, check the address again.
+Copy the HTTPS address shown on the tablet with **Copy URL**. Open it in a desktop browser on Linux, Windows or macOS on the same LAN. The usual address is `https://<tablet-ip>:8443`. If Wi-Fi changes, check the address again.
 
 Before entering credentials, compare the SHA-256 fingerprint of the browser's server certificate with **Host → Node settings → Dashboard certificate · SHA-256**. Compare every byte. If they differ, stop. The fingerprint display and setup wizard are in the newer development build. On builds without the display, use a previously verified cluster CA or manage locally until you can verify the certificate.
 

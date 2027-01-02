@@ -1,6 +1,6 @@
 # DroidVE visual guide
 
-These diagrams describe the [0.9.11-dev source snapshot](https://github.com/buberlo/droidve/tree/7e8a566006676103308a413806ae5598d59ca89a). GitHub displays the static previews below. For an interactive diagram, open its HTML link, choose **Download raw file** and open the saved file in a browser. Select a component to follow its references to the pinned source.
+These diagrams describe the [0.9.11 source snapshot](https://github.com/buberlo/droidve/tree/7e8a566006676103308a413806ae5598d59ca89a) used while preparing the published preview. GitHub displays the static previews below. For an interactive diagram, open its HTML link, choose **Download raw file** and open the saved file in a browser. Select a component to follow its references to the pinned source.
 
 ## Feature map
 

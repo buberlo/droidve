@@ -1,0 +1,1363 @@
+From def4c85b84917c8bda3150a638a38c9accca3d0b Mon Sep 17 00:00:00 2001
+From: ecooxai <266546321+ecooxai@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 19:51:13 +0000
+Subject: [PATCH 14/16] um: page faults and interrupts at the speed of the host
+
+- local_irq_save() and restore made two system calls with SMP, to block the
+  IPI signal. Defer IPIs with a flag, as the other signals are.
+- A fault brings the 64K around it as one range of memory, and more for a
+  program that goes on: the host maps it with one call, populated.
+- A fork leaves the child's pages unmapped on the host until it uses them,
+  and write-protects the parent's with one mprotect() for each run.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/um/include/asm/mmu.h               |  14 +-
+ arch/um/include/asm/mmu_context.h       |  16 +-
+ arch/um/include/asm/page.h              |   8 +
+ arch/um/include/asm/pgtable.h           |  68 +++-
+ arch/um/include/asm/processor-generic.h |  11 +
+ arch/um/include/shared/os.h             |   8 +-
+ arch/um/include/shared/skas/stub-data.h |   1 +
+ arch/um/kernel/skas/Makefile            |   4 +-
+ arch/um/kernel/skas/mmu.c               |   8 +-
+ arch/um/kernel/skas/stub.c              |  19 +-
+ arch/um/kernel/skas/stub_exe.c          |  10 +-
+ arch/um/kernel/tlb.c                    |  17 +-
+ arch/um/kernel/trap.c                   | 449 ++++++++++++------------
+ arch/um/os-Linux/internal.h             |   2 +-
+ arch/um/os-Linux/signal.c               |  65 +++-
+ arch/um/os-Linux/skas/mem.c             |  38 +-
+ arch/um/os-Linux/smp.c                  |  38 +-
+ arch/um/os-Linux/time.c                 |  33 +-
+ mm/memory.c                             |   7 +-
+ 19 files changed, 475 insertions(+), 341 deletions(-)
+
+diff --git a/arch/um/include/asm/mmu.h b/arch/um/include/asm/mmu.h
+index 14a671756..dba9f1911 100644
+--- a/arch/um/include/asm/mmu.h
++++ b/arch/um/include/asm/mmu.h
+@@ -32,18 +32,8 @@ typedef struct mm_context {
+ 	unsigned long sync_tlb_range_from;
+ 	unsigned long sync_tlb_range_to;
+ 
+-	/*
+-	 * Anonymous fault-around state (arch/um/kernel/trap.c). A fault costs a
+-	 * full stub handoff (~51us measured on-device in seccomp mode), so
+-	 * sequential fault streams are detected and additional pages are
+-	 * prefaulted into the same handoff. prefault_next is the page a
+-	 * sequential stream would fault next (end of the last window);
+-	 * prefault_level indexes the ramp. Purely a heuristic: fields are
+-	 * accessed racily (READ_ONCE/WRITE_ONCE only) under mmap_read_lock,
+-	 * a lost update just mispredicts one window.
+-	 */
+-	unsigned long prefault_next;
+-	unsigned int prefault_level;
++	/* A fork fills the page tables: see _PAGE_LAZY */
++	bool forking;
+ } mm_context_t;
+ 
+ #define INIT_MM_CONTEXT(mm)						\
+diff --git a/arch/um/include/asm/mmu_context.h b/arch/um/include/asm/mmu_context.h
+index c727e56ba..16c3737a3 100644
+--- a/arch/um/include/asm/mmu_context.h
++++ b/arch/um/include/asm/mmu_context.h
+@@ -10,7 +10,6 @@
+ #include <linux/mm_types.h>
+ #include <linux/mmap_lock.h>
+ 
+-#include <asm/mm_hooks.h>
+ #include <asm/mmu.h>
+ 
+ static inline void switch_mm(struct mm_struct *prev, struct mm_struct *next, 
+@@ -24,6 +23,21 @@ extern int init_new_context(struct task_struct *task, struct mm_struct *mm);
+ #define destroy_context destroy_context
+ extern void destroy_context(struct mm_struct *mm);
+ 
++static inline int arch_dup_mmap(struct mm_struct *oldmm, struct mm_struct *mm)
++{
++	mm->context.forking = false;
++	return 0;
++}
++static inline void arch_exit_mmap(struct mm_struct *mm)
++{
++}
++
++static inline bool arch_vma_access_permitted(struct vm_area_struct *vma,
++		bool write, bool execute, bool foreign)
++{
++	return true;
++}
++
+ #include <asm-generic/mmu_context.h>
+ 
+ #endif
+diff --git a/arch/um/include/asm/page.h b/arch/um/include/asm/page.h
+index e348ff489..cf5aef875 100644
+--- a/arch/um/include/asm/page.h
++++ b/arch/um/include/asm/page.h
+@@ -26,6 +26,14 @@ struct page;
+ #define clear_page(page)	memset((void *)(page), 0, PAGE_SIZE)
+ #define copy_page(to,from)	memcpy((void *)(to), (void *)(from), PAGE_SIZE)
+ 
++/* Pages for programs: next to each other in memory if they are for them too */
++struct vm_area_struct;
++struct folio *um_alloc_user_folio(struct vm_area_struct *vma, unsigned long addr,
++				  bool zeroed);
++#define vma_alloc_zeroed_movable_folio(vma, vaddr) \
++	um_alloc_user_folio(vma, vaddr, true)
++#define vma_alloc_copy_folio(vma, vaddr) um_alloc_user_folio(vma, vaddr, false)
++
+ #define copy_user_page(to, from, vaddr, pg)	copy_page(to, from)
+ 
+ typedef struct { unsigned long pte; } pte_t;
+diff --git a/arch/um/include/asm/pgtable.h b/arch/um/include/asm/pgtable.h
+index 577aa689f..2aa607102 100644
+--- a/arch/um/include/asm/pgtable.h
++++ b/arch/um/include/asm/pgtable.h
+@@ -21,6 +21,21 @@
+ #define _PAGE_PROTNONE	0x010	/* if the user mapped it with PROT_NONE;
+ 				   pte_present gives true */
+ 
++
++/*
++ * Two marks for um_tlb_sync(), only in present entries and only along with
++ * _PAGE_NEEDSYNC. set_pte() drops them, as they are about what was there.
++ *
++ * _PAGE_RIGHTS: the host has this very page here, just with other rights. One
++ * mprotect() can do that for many pages, wherever they are in memory.
++ *
++ * _PAGE_LAZY: the host has nothing here, and need not until the program comes
++ * by. This is how a fork fills the page tables of the child, which most often
++ * calls exec soon.
++ */
++#define _PAGE_RIGHTS	0x200
++#define _PAGE_LAZY	0x400
++
+ /* We borrow bit 10 to store the exclusive marker in swap PTEs. */
+ #define _PAGE_SWP_EXCLUSIVE	0x400
+ 
+@@ -208,6 +223,8 @@ static inline void set_pte(pte_t *pteptr, pte_t pteval)
+ 	 * update_pte_range knows to unmap it. One store, as um_tlb_sync() of
+ 	 * another CPU may read the entry at any time.
+ 	 */
++	if (pte_present(pteval))
++		pte_clear_bits(pteval, _PAGE_RIGHTS | _PAGE_LAZY);
+ 	WRITE_ONCE(pteptr->pte, pte_val(pteval) | _PAGE_NEEDSYNC);
+ }
+ 
+@@ -236,6 +253,15 @@ static inline void set_ptes(struct mm_struct *mm, unsigned long addr,
+ 	/* Basically the default implementation */
+ 	size_t length = nr * PAGE_SIZE;
+ 
++	if (unlikely(mm->context.forking) && pte_present(pte)) {
++		for (; nr; nr--, ptep++) {
++			WRITE_ONCE(ptep->pte, (pte_val(pte) & ~_PAGE_RIGHTS) |
++				   _PAGE_NEEDSYNC | _PAGE_LAZY);
++			pte = __pte(pte_val(pte) + (1UL << PFN_PTE_SHIFT));
++		}
++		return;
++	}
++
+ 	for (;;) {
+ 		set_pte(ptep, pte);
+ 		if (--nr == 0)
+@@ -247,6 +273,40 @@ static inline void set_ptes(struct mm_struct *mm, unsigned long addr,
+ 	um_tlb_mark_sync(mm, addr, addr + length);
+ }
+ 
++/*
++ * Changes the rights of a present entry, whose lock is held: um_tlb_sync() of
++ * another CPU may still take its mark away meanwhile.
++ */
++static inline void um_set_rights(struct mm_struct *mm, unsigned long addr,
++				 pte_t *ptep, pte_t pte, bool lazy)
++{
++	const unsigned long marks = _PAGE_NEEDSYNC | _PAGE_RIGHTS | _PAGE_LAZY;
++	unsigned long old = READ_ONCE(ptep->pte), new;
++
++	do {
++		new = (pte_val(pte) & ~marks) | _PAGE_NEEDSYNC;
++		if (old & _PAGE_LAZY)
++			new |= lazy ? _PAGE_LAZY : 0;
++		else if (!(old & _PAGE_NEEDSYNC) || (old & _PAGE_RIGHTS))
++			new |= _PAGE_RIGHTS;
++	} while (!try_cmpxchg(&ptep->pte, &old, new));
++
++	if (!(new & _PAGE_LAZY))
++		um_tlb_mark_sync(mm, addr, addr + PAGE_SIZE);
++}
++
++#define __HAVE_ARCH_PTEP_SET_WRPROTECT
++static inline void ptep_set_wrprotect(struct mm_struct *mm, unsigned long addr,
++				      pte_t *ptep)
++{
++	pte_t pte = READ_ONCE(*ptep);
++
++	if (pte_present(pte) && mm->context.id.stack)
++		um_set_rights(mm, addr, ptep, pte_wrprotect(pte), true);
++	else
++		set_ptes(mm, addr, ptep, pte_wrprotect(pte), 1);
++}
++
+ /*
+  * This only ever gives more rights. A thread that runs with the old ones takes
+  * a fault, and has the new ones when it goes on: no need to interrupt it.
+@@ -257,7 +317,7 @@ static inline void set_ptes(struct mm_struct *mm, unsigned long addr,
+ 	int __changed = !pte_same(ptep_get(ptep), entry);		\
+ 									\
+ 	if (__changed)							\
+-		set_ptes((vma)->vm_mm, address, ptep, entry, 1);	\
++		um_set_rights((vma)->vm_mm, address, ptep, entry, false); \
+ 	__changed;							\
+ })
+ #define flush_tlb_fix_spurious_fault(vma, address, ptep) do { } while (0)
+@@ -265,7 +325,11 @@ static inline void set_ptes(struct mm_struct *mm, unsigned long addr,
+ #define __HAVE_ARCH_PTE_SAME
+ static inline int pte_same(pte_t pte_a, pte_t pte_b)
+ {
+-	return !((pte_val(pte_a) ^ pte_val(pte_b)) & ~_PAGE_NEEDSYNC);
++	unsigned long marks = _PAGE_NEEDSYNC;
++
++	if (pte_present(pte_a) && pte_present(pte_b))
++		marks |= _PAGE_RIGHTS | _PAGE_LAZY;
++	return !((pte_val(pte_a) ^ pte_val(pte_b)) & ~marks);
+ }
+ 
+ #define __virt_to_page(virt) phys_to_page(__pa(virt))
+diff --git a/arch/um/include/asm/processor-generic.h b/arch/um/include/asm/processor-generic.h
+index ff2b81816..a8b481dec 100644
+--- a/arch/um/include/asm/processor-generic.h
++++ b/arch/um/include/asm/processor-generic.h
+@@ -14,6 +14,7 @@ struct task_struct;
+ #include <sysdep/archsetjmp.h>
+ 
+ #include <linux/prefetch.h>
++#include <asm/bitsperlong.h>
+ 
+ #include <asm/cpuinfo.h>
+ 
+@@ -33,6 +34,16 @@ struct thread_struct {
+ 
+ 	void *segv_continue;
+ 
++	/* The pages around the one that a fault is about: see kernel/trap.c */
++	struct {
++		struct page *block;	/* for the pages from start on */
++		unsigned long start;
++		unsigned int nr;
++		unsigned int level;
++		unsigned long next;	/* where a program that goes on faults */
++		unsigned long used[128 / __BITS_PER_LONG];
++	} around;
++
+ 	/* Contains variable sized FP registers */
+ 	struct pt_regs regs;
+ };
+diff --git a/arch/um/include/shared/os.h b/arch/um/include/shared/os.h
+index f9613cd40..ac4c0a85a 100644
+--- a/arch/um/include/shared/os.h
++++ b/arch/um/include/shared/os.h
+@@ -284,11 +284,11 @@ extern int os_counter_sample(unsigned long long *cycles, unsigned long long *ns)
+ int syscall_stub_flush(struct mm_id *mm_idp);
+ struct stub_syscall *syscall_stub_alloc(struct mm_id *mm_idp);
+ void syscall_stub_dump_error(struct mm_id *mm_idp);
+-int syscall_stub_free_slots(struct mm_id *mm_idp);
+ 
+ int map(struct mm_id *mm_idp, unsigned long virt,
+ 	unsigned long len, int prot, int phys_fd,
+ 	unsigned long long offset);
++int protect(struct mm_id *mm_idp, unsigned long addr, unsigned long len, int prot);
+ int unmap(struct mm_id *mm_idp, unsigned long addr, unsigned long len);
+ 
+ /* skas/process.c */
+@@ -352,11 +352,7 @@ void os_init_smp(void);
+ int os_start_cpu_thread(int cpu);
+ void os_start_secondary(void *arg, jmp_buf *switch_buf);
+ int os_send_ipi(int cpu, int vector);
+-void os_local_ipi_enable(void);
+-void os_local_ipi_disable(void);
+-#else /* !CONFIG_SMP */
+-static inline void os_local_ipi_enable(void) { }
+-static inline void os_local_ipi_disable(void) { }
++void ipi_signal(int vector);
+ #endif /* CONFIG_SMP */
+ 
+ #endif
+diff --git a/arch/um/include/shared/skas/stub-data.h b/arch/um/include/shared/skas/stub-data.h
+index d40d76fc2..91128d014 100644
+--- a/arch/um/include/shared/skas/stub-data.h
++++ b/arch/um/include/shared/skas/stub-data.h
+@@ -110,6 +110,7 @@ enum stub_syscall_type {
+ 	STUB_SYSCALL_UNSET = 0,
+ 	STUB_SYSCALL_MMAP,
+ 	STUB_SYSCALL_MUNMAP,
++	STUB_SYSCALL_MPROTECT,
+ 	STUB_SYSCALL_CLONE,	/* a new lane, its stub data at mem.addr */
+ };
+ 
+diff --git a/arch/um/kernel/skas/Makefile b/arch/um/kernel/skas/Makefile
+index df602bfee..c8ca961d8 100644
+--- a/arch/um/kernel/skas/Makefile
++++ b/arch/um/kernel/skas/Makefile
+@@ -49,8 +49,8 @@ targets += stub_exe.dbg stub_exe $(stub_exe_objs-y)
+ # GCC hardened also auto-enables -fpic, but we need %ebx so it can't work ->
+ # disable it
+ 
+-CFLAGS_stub.o := $(CFLAGS_NO_HARDENING)
+-CFLAGS_stub_exe.o := $(CFLAGS_NO_HARDENING)
++CFLAGS_stub.o := $(CFLAGS_NO_HARDENING) -fno-jump-tables
++CFLAGS_stub_exe.o := $(CFLAGS_NO_HARDENING) -fno-jump-tables
+ 
+ # Clang will call memset() from __builtin_alloca() when stack variable
+ # initialization is enabled, which is used in stub_exe.c.
+diff --git a/arch/um/kernel/skas/mmu.c b/arch/um/kernel/skas/mmu.c
+index cb4eb74eb..26c3e6fce 100644
+--- a/arch/um/kernel/skas/mmu.c
++++ b/arch/um/kernel/skas/mmu.c
+@@ -295,12 +295,8 @@ int init_new_context(struct task_struct *task, struct mm_struct *mm)
+ 	new_id->main = new_id;
+ 	spin_lock_init(&mm->context.sync_tlb_lock);
+ 
+-	/*
+-	 * Fault-around detector starts cold: prefault_level is used as an
+-	 * array index in trap.c, so it must never be garbage.
+-	 */
+-	mm->context.prefault_next = 0;
+-	mm->context.prefault_level = 0;
++	/* The other caller is exec, for itself; arch_dup_mmap() ends it */
++	mm->context.forking = using_seccomp && task != current;
+ 
+ 	stack = __get_free_pages(GFP_KERNEL | __GFP_ZERO, ilog2(STUB_DATA_PAGES));
+ 	if (stack == 0) {
+diff --git a/arch/um/kernel/skas/stub.c b/arch/um/kernel/skas/stub.c
+index b78354b62..d77c34135 100644
+--- a/arch/um/kernel/skas/stub.c
++++ b/arch/um/kernel/skas/stub.c
+@@ -51,7 +51,15 @@ static __always_inline int syscall_handler(struct stub_data *d, int fd_map[STUB_
+ 			res = stub_syscall6(STUB_MMAP_NR,
+ 					    sc->mem.addr, sc->mem.length,
+ 					    sc->mem.prot,
+-					    MAP_SHARED | MAP_FIXED,
++					    /*
++					     * Mapped because the program is
++					     * about to use it: spare the host
++					     * a fault for each page.
++					     */
++					    MAP_SHARED | MAP_FIXED |
++					    ((sc->mem.prot & PROT_READ) &&
++					     sc->mem.length <= 1024 * 1024 ?
++					     MAP_POPULATE : 0),
+ 					    fd, sc->mem.offset);
+ 			if (res != sc->mem.addr) {
+ 				d->err = res;
+@@ -68,6 +76,15 @@ static __always_inline int syscall_handler(struct stub_data *d, int fd_map[STUB_
+ 				return -1;
+ 			}
+ 			break;
++		case STUB_SYSCALL_MPROTECT:
++			res = stub_syscall3(__NR_mprotect, sc->mem.addr,
++					    sc->mem.length, sc->mem.prot);
++			if (res) {
++				d->err = res;
++				d->syscall_data_len = i;
++				return -1;
++			}
++			break;
+ 		case STUB_SYSCALL_CLONE:
+ 			res = stub_clone_lane((void *)sc->mem.addr);
+ 			if ((long)res < 0) {
+diff --git a/arch/um/kernel/skas/stub_exe.c b/arch/um/kernel/skas/stub_exe.c
+index 048e5b224..c1c31f7ce 100644
+--- a/arch/um/kernel/skas/stub_exe.c
++++ b/arch/um/kernel/skas/stub_exe.c
+@@ -198,14 +198,16 @@ noinline static void real_init(void)
+ 
+ 			/* [10-19] Check against permitted syscalls */
+ 			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_futex,
+-				 10, 0),
++				 11, 0),
+ 			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,__NR_recvmsg,
+-				 9, 0),
++				 10, 0),
+ 			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K,__NR_close,
+-				 8, 0),
++				 9, 0),
+ 			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, STUB_MMAP_NR,
+-				 7, 0),
++				 8, 0),
+ 			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_munmap,
++				 7, 0),
++			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_mprotect,
+ 				 6, 0),
+ 			/*
+ 			 * The syscall the stub needs in order to reinstate
+diff --git a/arch/um/kernel/tlb.c b/arch/um/kernel/tlb.c
+index 6e3b1c838..5e1bd3efe 100644
+--- a/arch/um/kernel/tlb.c
++++ b/arch/um/kernel/tlb.c
+@@ -23,6 +23,8 @@ struct vm_ops {
+ 		    int phys_fd, unsigned long long offset);
+ 	int (*unmap)(struct mm_id *mm_idp,
+ 		     unsigned long virt, unsigned long len);
++	int (*protect)(struct mm_id *mm_idp,
++		       unsigned long virt, unsigned long len, int prot);
+ };
+ 
+ static int kern_map(struct mm_id *mm_idp,
+@@ -59,6 +61,8 @@ static inline int update_pte_range(pmd_t *pmd, unsigned long addr,
+ 		old = READ_ONCE(*pte);
+ 		if (!pte_needsync(old))
+ 			continue;
++		if (pte_present(old) && pte_get_bits(old, _PAGE_LAZY))
++			continue;
+ 
+ 		if (pte_present(old)) {
+ 			__u64 offset;
+@@ -83,8 +87,12 @@ static inline int update_pte_range(pmd_t *pmd, unsigned long addr,
+ 			       (w ? UM_PROT_WRITE : 0) |
+ 			       (x ? UM_PROT_EXEC : 0);
+ 
+-			ret = ops->mmap(ops->mm_idp, addr, PAGE_SIZE,
+-					prot, fd, offset);
++			if (pte_get_bits(old, _PAGE_RIGHTS) && ops->protect)
++				ret = ops->protect(ops->mm_idp, addr,
++						   PAGE_SIZE, prot);
++			else
++				ret = ops->mmap(ops->mm_idp, addr, PAGE_SIZE,
++						prot, fd, offset);
+ 		} else
+ 			ret = ops->unmap(ops->mm_idp, addr, PAGE_SIZE);
+ 
+@@ -93,7 +101,8 @@ static inline int update_pte_range(pmd_t *pmd, unsigned long addr,
+ 		 * is not held here. An entry that changed meanwhile keeps its
+ 		 * mark, and whoever changed it marks the range after that.
+ 		 */
+-		cmpxchg(&pte->pte, pte_val(old), pte_val(pte_mkuptodate(old)));
++		cmpxchg(&pte->pte, pte_val(old), pte_val(pte_mkuptodate(old)) &
++			~(pte_present(old) ? _PAGE_RIGHTS : 0UL));
+ 	} while (pte++, addr += PAGE_SIZE, ((addr < end) && !ret));
+ 	return ret;
+ }
+@@ -184,9 +193,11 @@ int um_tlb_sync(struct mm_struct *mm, struct mm_id *lane)
+ 	if (mm == &init_mm) {
+ 		ops.mmap = kern_map;
+ 		ops.unmap = kern_unmap;
++		ops.protect = NULL;
+ 	} else {
+ 		ops.mmap = map;
+ 		ops.unmap = unmap;
++		ops.protect = protect;
+ 	}
+ 
+ 	addr = mm->context.sync_tlb_range_from;
+diff --git a/arch/um/kernel/trap.c b/arch/um/kernel/trap.c
+index b27ded1d0..55fece9df 100644
+--- a/arch/um/kernel/trap.c
++++ b/arch/um/kernel/trap.c
+@@ -136,264 +136,256 @@ um_lock_mm_and_find_vma(struct mm_struct *mm,
+ }
+ 
+ /*
+- * Anonymous fault-around.
++ * Faults are expensive here, each is a handover to the kernel and back, and so
++ * is each host mapping. So one fault brings a block of pages, as one range of
++ * memory if possible, which the host then maps with one call.
+  *
+- * Every guest page fault costs a full stub handoff: SIGSEGV in the child,
+- * futex/ptrace transfer to the UML kernel thread, and a second transfer back
+- * to resume -- 18.9us (seccomp) / 41.0us (ptrace) per fault on the reference
+- * device, dominated entirely by the two voluntary context switches, not by
+- * handle_mm_fault. The stub mmap transport, however, is already a
+- * batch: um_tlb_sync walks the marked PTE range and queues one stub_syscall
+- * per page, and the whole queue is executed in the *same* handoff that
+- * resumes the guest (see userspace() in os-Linux/skas/process.c). So if we
+- * install K extra PTEs while we are here anyway, K pages ride one handoff
+- * instead of costing K.
++ * A first write to anonymous memory brings the 64K around it, like the large
++ * folios that Android and others use for the same reason. A program that goes
++ * on right behind that gets more each time, up to 512K. Copies after a fork
++ * are made ahead only for such a program, but pages that merely need to become
++ * writable again, as the child is gone, always come with their neighbours.
+  *
+- * This helps only paths where each page really would fault separately, i.e.
+- * the guest touching fresh anonymous memory. It does NOT help copy_to_user
+- * and friends: uaccess runs in the kernel address space and takes no per-page
+- * stub handoff in the first place.
+- *
+- * The speculation is restricted to vma_is_anonymous() && pte_none() &&
+- * !userfaultfd_armed():
+- *  - file-backed faults can do I/O and have their own fault-around upstream;
+- *  - a non-none PTE may be a swap entry, and do_swap_page can block or
+- *    return VM_FAULT_RETRY -- pte_none keeps us on the do_anonymous_page
+- *    path only;
+- *  - userfaultfd must see real faults, not speculative ones.
+- *
+- * The window ramps up in pages driven by a sequential-stream detector, so a
+- * random-access workload never pays for pages it will not touch; only a stream
+- * that keeps faulting exactly past the previous window earns a bigger one.
+- *
+- * The "prefault=" command-line override is in BYTES (0 disables) because
+- * PAGE_SIZE is parametric here and a page count would mean four times the
+- * memory on a 16K guest than on a 4K one. The *default* has to scale the other
+- * way, though, and getting that backwards cost most of the benefit: a fixed
+- * 128K default is 32 pages at 4K but only 8 at 16K, which silently truncates
+- * the ramp at its second-to-last step. Measured on a Snapdragon 870, 16K
+- * guest, 32MB working set, median of 7:
+- *
+- *	prefault=0	1492 MB/s	windows disabled
+- *	128K (8 pages)	2495 MB/s	what the fixed default gave
+- *	512K (32 pages)	4601 MB/s	the full ramp
+- *
+- * with the host managing 3222 MB/s on the same test -- so the truncated
+- * default was the difference between trailing the host by a quarter and
+- * beating it by 43%. Tie the default to the ramp instead, and the top of the
+- * ramp is reachable at any page size. On a 4K guest this is 128K, exactly the
+- * old default, so only the larger page sizes change behaviour.
+- *
+- * 32 is where the curve flattens, which is why the ramp stops there: extending
+- * it and re-measuring the same way gave 4908 MB/s at 64 pages and 4824 at 128,
+- * i.e. nothing beyond the noise for four times the memory speculated per
+- * fault.
++ * "prefault=" limits the block, in bytes; 0 turns this off.
+  */
+-#define UM_PREFAULT_MAX_PAGES 32
+-static const unsigned int um_prefault_ramp[] = {
+-	0, 4, 16, UM_PREFAULT_MAX_PAGES
+-};
+-#define UM_PREFAULT_LEVEL_MAX (ARRAY_SIZE(um_prefault_ramp) - 1)
++#define AROUND_PAGES	16
++#define AROUND_MAX	128
++#define AROUND_LEVELS	ilog2(AROUND_MAX / AROUND_PAGES)
+ 
+-static unsigned long um_prefault_bytes __read_mostly =
+-	UM_PREFAULT_MAX_PAGES * PAGE_SIZE;
++static unsigned int um_around_max __read_mostly = AROUND_MAX;
+ 
+ static int __init um_prefault_setup(char *str)
+ {
+-	um_prefault_bytes = memparse(str, &str);
++	unsigned long pages = memparse(str, &str) >> PAGE_SHIFT;
++
++	um_around_max = min(pages, AROUND_MAX);
+ 	return 1;
+ }
+ __setup("prefault=", um_prefault_setup);
+ 
+-/*
+- * Count the leading run of pte_none() pages in [addr, seg_end), where the
+- * caller guarantees the range does not cross a PMD (or folded-level)
+- * boundary, so a single PTE table covers it. Sets *stop if the scan hit
+- * something that ends the speculation window (a populated PTE, a swap entry,
+- * or a PTE table we cannot map).
+- */
+-static unsigned int um_prefault_scan(struct mm_struct *mm, unsigned long addr,
+-				     unsigned long seg_end, bool *stop)
++struct folio *um_alloc_user_folio(struct vm_area_struct *vma, unsigned long addr,
++				  bool zeroed)
+ {
+-	unsigned int max = (seg_end - addr) >> PAGE_SHIFT;
+-	unsigned int nr = 0;
+-	pgd_t *pgd;
+-	p4d_t *p4d;
+-	pud_t *pud;
+-	pmd_t *pmd;
+-	pte_t *pte;
++	unsigned long i = (addr - current->thread.around.start) >> PAGE_SHIFT;
++	struct folio *folio;
++
++	if (current->thread.around.block && vma->vm_mm == current->mm &&
++	    addr >= current->thread.around.start &&
++	    i < current->thread.around.nr &&
++	    !__test_and_set_bit(i, current->thread.around.used))
++		folio = page_folio(current->thread.around.block + i);
++	else
++		folio = vma_alloc_folio(GFP_HIGHUSER_MOVABLE, 0, vma, addr);
++
++	if (folio && zeroed)
++		clear_page(folio_address(folio));
++	return folio;
++}
+ 
+-	/*
+-	 * A missing table at any level means every PTE below it is none, and
+-	 * that is the common case for a fresh allocation: the whole segment
+-	 * is prefaultable and handle_mm_fault will build the tables.
+-	 */
+-	pgd = pgd_offset(mm, addr);
+-	if (pgd_none(*pgd))
+-		return max;
+-	if (unlikely(pgd_bad(*pgd)))
+-		goto stop;
++static void around_get_block(unsigned long start, unsigned int nr)
++{
++	unsigned int order = order_base_2(nr);
++	struct page *page;
+ 
+-	p4d = p4d_offset(pgd, addr);
+-	if (p4d_none(*p4d))
+-		return max;
+-	if (unlikely(p4d_bad(*p4d)))
+-		goto stop;
++	if (nr < 2)
++		return;
++	/* Only what is there anyway: single pages do as well */
++	page = alloc_pages((GFP_HIGHUSER_MOVABLE & ~__GFP_RECLAIM) |
++			   __GFP_NOWARN | __GFP_NOMEMALLOC, order);
++	if (!page)
++		return;
++	split_page(page, order);
++	current->thread.around.start = start;
++	current->thread.around.nr = 1U << order;
++	bitmap_zero(current->thread.around.used, AROUND_MAX);
++	current->thread.around.block = page;
++}
+ 
+-	pud = pud_offset(p4d, addr);
+-	if (pud_none(*pud))
+-		return max;
+-	if (unlikely(pud_bad(*pud)))
+-		goto stop;
++static void around_put_block(void)
++{
++	struct page *page = current->thread.around.block;
++	unsigned int i;
+ 
+-	pmd = pmd_offset(pud, addr);
+-	if (pmd_none(*pmd))
+-		return max;
+-	if (unlikely(pmd_bad(*pmd)))
+-		goto stop;
++	if (!page)
++		return;
++	current->thread.around.block = NULL;
++	for_each_clear_bit(i, current->thread.around.used, current->thread.around.nr)
++		__free_page(page + i);
++}
+ 
+-	/*
+-	 * pte_offset_map() may return NULL (racing table teardown). We are
+-	 * purely speculative, so any ambiguity just ends the window.
+-	 */
+-	pte = pte_offset_map(pmd, addr);
+-	if (!pte)
+-		goto stop;
++enum around { AROUND_NOTHING, AROUND_NEW, AROUND_WRITABLE };
+ 
+-	while (nr < max && pte_none(pte[nr]))
+-		nr++;
+-	pte_unmap(pte);
++/* What a fault would do for this entry. Without its lock, so only a guess */
++static enum around around_kind(struct vm_area_struct *vma, unsigned long addr,
++			       pte_t pte, bool stream)
++{
++	struct page *page;
++
++	if (pte_none(pte))
++		return vma_is_anonymous(vma) ? AROUND_NEW : AROUND_NOTHING;
++	if (!pte_present(pte) || !pte_read(pte) || pte_write(pte) ||
++	    (vma->vm_flags & VM_SHARED) || !pfn_valid(pte_pfn(pte)) ||
++	    is_zero_pfn(pte_pfn(pte)))
++		return AROUND_NOTHING;
++	page = pte_page(pte);
++	if (!PageAnon(page))
++		return AROUND_NOTHING;
++	return stream || atomic_read(&page->_mapcount) == 0 ? AROUND_WRITABLE : AROUND_NOTHING;
++}
+ 
+-	if (nr < max)
+-		*stop = true;
+-	return nr;
++static pmd_t *around_pmd(struct mm_struct *mm, unsigned long addr)
++{
++	pgd_t *pgd = pgd_offset(mm, addr);
++	p4d_t *p4d;
++	pud_t *pud;
+ 
+-stop:
+-	*stop = true;
+-	return 0;
++	if (pgd_none(*pgd))
++		return NULL;
++	p4d = p4d_offset(pgd, addr);
++	if (p4d_none(*p4d))
++		return NULL;
++	pud = pud_offset(p4d, addr);
++	return pud_none(*pud) ? NULL : pmd_offset(pud, addr);
+ }
+ 
+ /*
+- * Called with mmap_read_lock held, right after the primary fault succeeded
+- * and before the single handoff that will publish it to the stub.
+- *
+- * Returns false only if handle_mm_fault dropped the mmap lock (the caller
+- * must then skip its unlock). With the flags we pass that is a can't-happen,
+- * but see the comment at the VM_FAULT_RETRY check -- silently guessing wrong
+- * about lock ownership here is either a double-unlock or a leaked lock.
++ * Called with the mmap lock held for reading, before the fault at @address is
++ * handled: finds the pages to bring with it, and gets memory for them.
+  */
+-static bool um_prefault_around(struct mm_struct *mm, struct vm_area_struct *vma,
+-			       unsigned long address, unsigned int flags)
++static void around_begin(struct mm_struct *mm, struct vm_area_struct *vma,
++			 unsigned long address, unsigned int flags,
++			 unsigned long *from, unsigned long *to)
+ {
+-	unsigned long addr, end;
++	unsigned long start, end, a;
+ 	unsigned int level = 0, nr;
+-	int slots;
+-
+-	if (!um_prefault_bytes)
+-		return true;
+-
+-	if (!vma_is_anonymous(vma) || userfaultfd_armed(vma))
+-		return true;
++	enum around kind;
++	pte_t *ptes = NULL;
++	pmd_t *pmd;
+ 
+ 	address &= PAGE_MASK;
++	*from = *to = address;
++	if (!um_around_max || !(flags & FAULT_FLAG_WRITE) ||
++	    (vma->vm_flags & (VM_SHARED | VM_PFNMAP | VM_IO | VM_MIXEDMAP)) ||
++	    userfaultfd_armed(vma))
++		return;
+ 
+-	/*
+-	 * Sequential-stream detector: a stream that consumed its previous
+-	 * window faults exactly at prefault_next. Anything else resets the
+-	 * ramp, so the first fault of any stream (and every fault of a random
+-	 * workload) prefaults nothing.
+-	 */
+-	if (address == READ_ONCE(mm->context.prefault_next)) {
+-		level = READ_ONCE(mm->context.prefault_level);
+-		level = min_t(unsigned int, level + 1, UM_PREFAULT_LEVEL_MAX);
++	if (address == current->thread.around.next)
++		level = min(current->thread.around.level + 1, AROUND_LEVELS);
++	nr = min(AROUND_PAGES << level, um_around_max);
++	if (level) {
++		start = address;
++		end = ALIGN_DOWN(address + nr * PAGE_SIZE, AROUND_PAGES * PAGE_SIZE);
++	} else {
++		start = ALIGN_DOWN(address, AROUND_PAGES * PAGE_SIZE);
++		end = start + nr * PAGE_SIZE;
+ 	}
+-	WRITE_ONCE(mm->context.prefault_level, level);
+-
+-	nr = um_prefault_ramp[level];
+-	nr = min_t(unsigned long, nr, um_prefault_bytes >> PAGE_SHIFT);
++	/* Within one table */
++	start = max3(start, vma->vm_start, address & PMD_MASK);
++	end = min3(end, vma->vm_end, (address & PMD_MASK) + PMD_SIZE);
++	if (end <= address)
++		return;
+ 
+-	/*
+-	 * Anonymous pages land at arbitrary physmem offsets, so map() almost
+-	 * never merges them: budget one syscall_data slot per page, plus one
+-	 * for the primary fault, and never overflow the batch -- an overflow
+-	 * flushes mid-batch, which is exactly the extra handoff this code
+-	 * exists to avoid.
+-	 */
+-	slots = syscall_stub_free_slots(&mm->context.id) - 1;
+-	if (slots < 0)
+-		slots = 0;
+-	nr = min_t(unsigned int, nr, slots);
++	pmd = around_pmd(mm, address);
++	if (pmd && !pmd_none(*pmd)) {
++		if (pmd_bad(*pmd))
++			return;
++		ptes = pte_offset_map(pmd, start);
++		if (!ptes)
++			return;
++	}
++	if (ptes) {
++#define KIND(a) around_kind(vma, a, READ_ONCE(ptes[((a) - start) >> PAGE_SHIFT]), level)
++		kind = KIND(address);
++		if (kind == AROUND_NOTHING) {
++			end = address;
++		} else {
++			for (a = address; a > start && KIND(a - PAGE_SIZE) == kind; )
++				a -= PAGE_SIZE;
++			*from = a;
++			for (a = address + PAGE_SIZE; a < end && KIND(a) == kind; )
++				a += PAGE_SIZE;
++			end = a;
++		}
++#undef KIND
++		pte_unmap(ptes);
++		if (kind == AROUND_NOTHING)
++			return;
++	} else {
++		if (!vma_is_anonymous(vma))
++			return;
++		*from = start;
++		kind = AROUND_NEW;
++	}
++	*to = end;
++	current->thread.around.level = level;
++	current->thread.around.next = end;
+ 
+-	addr = address + PAGE_SIZE;
+-	end = addr + (unsigned long)nr * PAGE_SIZE;
+-	if (end > vma->vm_end)
+-		end = vma->vm_end;
+-	if (end < addr)
+-		end = addr;
++	if (kind == AROUND_NEW || level)
++		around_get_block(*from, (end - *from) >> PAGE_SHIFT);
+ 
+-	/* Next fault of a sequential stream lands one page past the window. */
+-	WRITE_ONCE(mm->context.prefault_next, end);
++	/* Each page may need a call of its own then; more than fit are no gain */
++	if (kind == AROUND_NEW && !current->thread.around.block) {
++		*from = address;
++		*to = min(end, address + AROUND_PAGES * PAGE_SIZE);
++	}
++}
+ 
+-	/*
+-	 * FAULT_FLAG_ALLOW_RETRY must go: VM_FAULT_RETRY releases the mmap
+-	 * lock, and our caller still owns a read lock it will unlock exactly
+-	 * once. KILLABLE/INTERRUPTIBLE must go with it -- they are only valid
+-	 * with retry, and a speculative fault has no business aborting on a
+-	 * signal that the (already-satisfied) primary fault will handle.
+-	 */
++/*
++ * After the fault itself went well. Returns false if the mmap lock is gone,
++ * which can not happen without FAULT_FLAG_ALLOW_RETRY.
++ */
++static bool around_finish(struct vm_area_struct *vma, unsigned long address,
++			  unsigned int flags, unsigned long from, unsigned long to)
++{
+ 	flags &= ~(FAULT_FLAG_ALLOW_RETRY | FAULT_FLAG_KILLABLE |
+ 		   FAULT_FLAG_INTERRUPTIBLE | FAULT_FLAG_TRIED);
++	address &= PAGE_MASK;
+ 
+-	while (addr < end) {
+-		unsigned long seg_end;
+-		unsigned int i, pages;
+-		bool stop = false;
+-
+-		/*
+-		 * Clamp the scan to one PTE table. Cascading through every
+-		 * level's addr_end keeps this correct whichever levels are
+-		 * folded (2-level and 4-level layouts both build here).
+-		 */
+-		seg_end = pgd_addr_end(addr, end);
+-		seg_end = p4d_addr_end(addr, seg_end);
+-		seg_end = pud_addr_end(addr, seg_end);
+-		seg_end = pmd_addr_end(addr, seg_end);
+-
+-		pages = um_prefault_scan(mm, addr, seg_end, &stop);
+-
+-		for (i = 0; i < pages; i++, addr += PAGE_SIZE) {
+-			vm_fault_t fault;
+-
+-			fault = handle_mm_fault(vma, addr, flags, NULL);
+-
+-			/*
+-			 * Cannot happen for a pte_none anonymous fault with
+-			 * ALLOW_RETRY stripped; if the mm core ever breaks
+-			 * that contract, both codes mean it dropped the mmap
+-			 * lock, so tell the caller instead of double-
+-			 * unlocking.
+-			 */
+-			if (WARN_ON_ONCE(fault &
+-					 (VM_FAULT_RETRY | VM_FAULT_COMPLETED)))
+-				return false;
+-
+-			/*
+-			 * Speculative failure (e.g. OOM) must not surface:
+-			 * the primary fault already succeeded, the guest will
+-			 * come back for this page if it really wants it.
+-			 */
+-			if (fault & VM_FAULT_ERROR)
+-				return true;
+-		}
++	for (; from < to; from += PAGE_SIZE) {
++		vm_fault_t fault;
+ 
+-		if (stop)
++		if (from == address)
++			continue;
++		fault = handle_mm_fault(vma, from, flags, NULL);
++		if (WARN_ON_ONCE(fault & (VM_FAULT_RETRY | VM_FAULT_COMPLETED)))
++			return false;
++		/* Whoever really wants this page will come back for it */
++		if (fault & VM_FAULT_ERROR)
+ 			break;
+-		addr = seg_end;
+ 	}
+-
+ 	return true;
+ }
+ 
++/*
++ * The child of a fork came by for the first time. Only the marks change here,
++ * and that the pages were used: whoever else changes an entry wins.
++ */
++static void around_lazy(struct mm_struct *mm, struct vm_area_struct *vma,
++			unsigned long address)
++{
++	unsigned long start, end, a;
++	bool found = false;
++	pte_t *pte;
++
++	start = max(ALIGN_DOWN(address, AROUND_PAGES * PAGE_SIZE), vma->vm_start);
++	end = min(ALIGN_DOWN(address, AROUND_PAGES * PAGE_SIZE) +
++		  AROUND_PAGES * PAGE_SIZE, vma->vm_end);
++	pte = pte_offset_map(pmd_off(mm, address), start);
++	if (!pte)
++		return;
++	for (a = start; a < end; a += PAGE_SIZE, pte++) {
++		unsigned long old = READ_ONCE(pte->pte);
++
++		if (!pte_present(__pte(old)) || !(old & _PAGE_LAZY))
++			continue;
++		if (cmpxchg(&pte->pte, old, (old & ~_PAGE_LAZY) | _PAGE_ACCESSED) == old)
++			found = true;
++	}
++	pte_unmap(pte - 1);
++	if (found)
++		um_tlb_mark_sync(mm, start, end);
++}
++
+ /*
+  * Note this is constrained to return 0, -EFAULT, -EACCES, -ENOMEM by
+  * segv().
+@@ -407,6 +399,7 @@ int handle_page_fault(unsigned long address, unsigned long ip,
+ 	pte_t *pte;
+ 	int err = -EFAULT;
+ 	unsigned int flags = FAULT_FLAG_DEFAULT;
++	unsigned long from = 0, to = 0;
+ 
+ 	*code_out = SEGV_MAPERR;
+ 
+@@ -435,11 +428,20 @@ int handle_page_fault(unsigned long address, unsigned long ip,
+ 			goto out;
+ 	}
+ 
++	if (is_user && !(flags & FAULT_FLAG_TRIED))
++		around_begin(mm, vma, address, flags, &from, &to);
++
+ 	do {
+ 		vm_fault_t fault;
+ 
+ 		fault = handle_mm_fault(vma, address, flags, NULL);
+ 
++		/* What follows may take long, or end here */
++		if (fault & (VM_FAULT_RETRY | VM_FAULT_COMPLETED | VM_FAULT_ERROR)) {
++			around_put_block();
++			from = to = 0;
++		}
++
+ 		if ((fault & VM_FAULT_RETRY) && fatal_signal_pending(current))
+ 			goto out_nosemaphore;
+ 
+@@ -470,14 +472,17 @@ int handle_page_fault(unsigned long address, unsigned long ip,
+ 	err = 0;
+ 
+ 	/*
+-	 * The fault is resolved but not yet published to the stub -- that
+-	 * happens in one batched handoff on the way back to userspace. Piggy-
+-	 * back a fault-around window onto that same handoff. Guest faults
+-	 * only: a kernel-mode fault (uaccess) pays no per-page handoff, so
+-	 * there is nothing to save.
++	 * The host learns of all of it on the way back to the program. The
++	 * kernel's own accesses do not need the host.
+ 	 */
+-	if (is_user && !um_prefault_around(mm, vma, address, flags))
+-		goto out_nosemaphore;
++	if (is_user) {
++		bool locked = around_finish(vma, address, flags, from, to);
++
++		around_put_block();
++		if (!locked)
++			goto out_nosemaphore;
++		around_lazy(mm, vma, address);
++	}
+ 
+ 	/*
+ 	 * The below warning was added in place of
+diff --git a/arch/um/os-Linux/internal.h b/arch/um/os-Linux/internal.h
+index bac9fcc8c..a61372537 100644
+--- a/arch/um/os-Linux/internal.h
++++ b/arch/um/os-Linux/internal.h
+@@ -20,7 +20,7 @@ void check_tmpexec(void);
+  * signal.c
+  */
+ extern __thread int signals_enabled;
+-int timer_alarm_pending(void);
++int os_signals_pending(void);
+ 
+ /*
+  * skas/process.c
+diff --git a/arch/um/os-Linux/signal.c b/arch/um/os-Linux/signal.c
+index 6c993bc8c..dd9d2710c 100644
+--- a/arch/um/os-Linux/signal.c
++++ b/arch/um/os-Linux/signal.c
+@@ -21,6 +21,7 @@
+ #include <um_malloc.h>
+ #include <sys/ucontext.h>
+ #include <timetravel.h>
++#include <smp.h>
+ #include "internal.h"
+ 
+ void (*sig_info[NSIG])(int, struct siginfo *, struct uml_pt_regs *, void *mc) = {
+@@ -67,6 +68,13 @@ static void sig_handler_common(int sig, struct siginfo *si, mcontext_t *mc)
+ #define SIGCHLD_BIT 2
+ #define SIGCHLD_MASK (1 << SIGCHLD_BIT)
+ 
++/*
++ * One bit for each kind of IPI. They may be merged: what a kind asks for is in
++ * a list or a flag, which the handler looks through.
++ */
++#define IPI_BIT 8
++#define IPI_MASK (0xff << IPI_BIT)
++
+ __thread int signals_enabled;
+ #if IS_ENABLED(CONFIG_UML_TIME_TRAVEL_SUPPORT)
+ static int signals_blocked, signals_blocked_pending;
+@@ -74,6 +82,12 @@ static int signals_blocked, signals_blocked_pending;
+ static __thread unsigned int signals_pending;
+ static __thread unsigned int signals_active;
+ 
++/* One handler can interrupt another here */
++static inline void signal_defer(unsigned int mask)
++{
++	__atomic_or_fetch(&signals_pending, mask, __ATOMIC_RELAXED);
++}
++
+ static void sig_handler(int sig, struct siginfo *si, mcontext_t *mc)
+ {
+ 	int enabled = signals_enabled;
+@@ -101,12 +115,12 @@ static void sig_handler(int sig, struct siginfo *si, mcontext_t *mc)
+ 		if (time_travel_mode == TT_MODE_EXTERNAL)
+ 			sigio_run_timetravel_handlers();
+ 		else
+-			signals_pending |= SIGIO_MASK;
++			signal_defer(SIGIO_MASK);
+ 		return;
+ 	}
+ 
+ 	if (!enabled && (sig == SIGCHLD)) {
+-		signals_pending |= SIGCHLD_MASK;
++		signal_defer(SIGCHLD_MASK);
+ 		return;
+ 	}
+ 
+@@ -134,7 +148,7 @@ static void timer_alarm_handler(int sig, struct siginfo *unused_si, mcontext_t *
+ 
+ 	enabled = signals_enabled;
+ 	if (!signals_enabled) {
+-		signals_pending |= SIGALRM_MASK;
++		signal_defer(SIGALRM_MASK);
+ 		return;
+ 	}
+ 
+@@ -158,11 +172,40 @@ void timer_set_signal_handler(void)
+ 	set_handler(SIGALRM);
+ }
+ 
+-int timer_alarm_pending(void)
++int os_signals_pending(void)
+ {
+-	return !!(signals_pending & SIGALRM_MASK);
++	return !!__atomic_load_n(&signals_pending, __ATOMIC_RELAXED);
+ }
+ 
++#if IS_ENABLED(CONFIG_SMP)
++/*
++ * With the IPI signal really blocked while interrupts are off, each
++ * local_irq_save() and restore would be two system calls.
++ */
++void ipi_signal(int vector)
++{
++	if (!signals_enabled) {
++		signal_defer(1 << (IPI_BIT + vector));
++		return;
++	}
++
++	block_signals_trace();
++	uml_ipi_handler(vector);
++	um_set_signals_trace(1);
++}
++
++static void run_pending_ipis(unsigned int pending)
++{
++	int vector;
++
++	for (vector = 0; vector < 8; vector++)
++		if (pending & (1 << (IPI_BIT + vector)))
++			uml_ipi_handler(vector);
++}
++#else
++static void run_pending_ipis(unsigned int pending) { }
++#endif
++
+ void set_sigstack(void *sig_stack, int size)
+ {
+ 	stack_t stack = {
+@@ -267,7 +310,6 @@ static inline void __block_signals(void)
+ 	if (!signals_enabled)
+ 		return;
+ 
+-	os_local_ipi_disable();
+ 	barrier();
+ 	signals_enabled = 0;
+ }
+@@ -279,7 +321,6 @@ static inline void __unblock_signals(void)
+ 
+ 	signals_enabled = 1;
+ 	barrier();
+-	os_local_ipi_enable();
+ }
+ 
+ void block_signals(void)
+@@ -322,11 +363,10 @@ void unblock_signals(void)
+ 		 */
+ 		barrier();
+ 
+-		save_pending = signals_pending;
+-		if (save_pending == 0)
++		if (!os_signals_pending())
+ 			return;
+ 
+-		signals_pending = 0;
++		save_pending = __atomic_exchange_n(&signals_pending, 0, __ATOMIC_RELAXED);
+ 
+ 		/*
+ 		 * We have pending interrupts, so disable signals, as the
+@@ -339,6 +379,9 @@ void unblock_signals(void)
+ 		__block_signals();
+ 		um_trace_signals_off();
+ 
++		if (save_pending & IPI_MASK)
++			run_pending_ipis(save_pending);
++
+ 		/*
+ 		 * Deal with SIGIO first because the alarm handler might
+ 		 * schedule, leaving the pending SIGIO stranded until we come
+@@ -363,7 +406,7 @@ void unblock_signals(void)
+ 
+ 		/* Rerun the loop only if there is still pending SIGIO and not in TIMER handler */
+ 
+-		if (!(signals_pending & SIGIO_MASK) && (signals_active & SIGALRM_MASK))
++		if (!(signals_pending & (SIGIO_MASK | IPI_MASK)) && (signals_active & SIGALRM_MASK))
+ 			return;
+ 
+ 		/* Re-enable signals and trace that we're doing so. */
+diff --git a/arch/um/os-Linux/skas/mem.c b/arch/um/os-Linux/skas/mem.c
+index 3e38ac067..e8df4aaae 100644
+--- a/arch/um/os-Linux/skas/mem.c
++++ b/arch/um/os-Linux/skas/mem.c
+@@ -185,25 +185,6 @@ struct stub_syscall *syscall_stub_alloc(struct mm_id *mm_idp)
+ 	return sc;
+ }
+ 
+-/*
+- * How many more stub syscalls fit into the current batch without forcing a
+- * flush. The fault-around code in trap.c uses this to cap its window: a
+- * prefault that overflowed the batch would trigger a mid-batch handoff in
+- * do_syscall_stub, i.e. exactly the extra round trip prefaulting exists to
+- * avoid. Worst case each prefaulted page costs one slot (anonymous pages have
+- * arbitrary physmem offsets, so map() can rarely merge them).
+- */
+-int syscall_stub_free_slots(struct mm_id *mm_idp)
+-{
+-	struct stub_data *proc_data = (void *)mm_idp->stack;
+-
+-	/* Batch is in an error state; report no room. */
+-	if (mm_idp->syscall_data_len < 0)
+-		return 0;
+-
+-	return ARRAY_SIZE(proc_data->syscall_data) - mm_idp->syscall_data_len;
+-}
+-
+ static struct stub_syscall *syscall_stub_get_previous(struct mm_id *mm_idp,
+ 						      int syscall_type,
+ 						      unsigned long virt)
+@@ -312,6 +293,25 @@ int unmap(struct mm_id *mm_idp, unsigned long addr, unsigned long len)
+ 	return 0;
+ }
+ 
++int protect(struct mm_id *mm_idp, unsigned long addr, unsigned long len, int prot)
++{
++	struct stub_syscall *sc;
++
++	sc = syscall_stub_get_previous(mm_idp, STUB_SYSCALL_MPROTECT, addr);
++	if (sc && sc->mem.prot == prot) {
++		sc->mem.length += len;
++		return 0;
++	}
++
++	sc = syscall_stub_alloc(mm_idp);
++	sc->syscall = STUB_SYSCALL_MPROTECT;
++	sc->mem.addr = addr;
++	sc->mem.length = len;
++	sc->mem.prot = prot;
++
++	return 0;
++}
++
+ /* Queues the start of a new lane, whose stub data is mapped at @addr */
+ void add_lane_call(struct mm_id *mm_idp, unsigned long addr)
+ {
+diff --git a/arch/um/os-Linux/smp.c b/arch/um/os-Linux/smp.c
+index 18d3858a7..07017d261 100644
+--- a/arch/um/os-Linux/smp.c
++++ b/arch/um/os-Linux/smp.c
+@@ -75,7 +75,7 @@ void os_start_secondary(void *arg, jmp_buf *switch_buf)
+ {
+ 	struct cpu_thread_data *data = arg;
+ 
+-	sigaddset(&data->sigset, IPI_SIGNAL);
++	sigdelset(&data->sigset, IPI_SIGNAL);
+ 	sigaddset(&data->sigset, SIGIO);
+ 
+ 	if (sigprocmask(SIG_SETMASK, &data->sigset, NULL) < 0)
+@@ -96,38 +96,11 @@ int os_send_ipi(int cpu, int vector)
+ 	return pthread_sigqueue(cpu_threads[cpu], IPI_SIGNAL, value);
+ }
+ 
+-static void __local_ipi_set(int enable)
+-{
+-	sigset_t sigset;
+-
+-	sigemptyset(&sigset);
+-	sigaddset(&sigset, IPI_SIGNAL);
+-
+-	if (sigprocmask(enable ? SIG_UNBLOCK : SIG_BLOCK, &sigset, NULL) < 0)
+-		panic("%s: sigprocmask failed, errno = %d", __func__, errno);
+-}
+-
+-void os_local_ipi_enable(void)
+-{
+-	__local_ipi_set(1);
+-}
+-
+-void os_local_ipi_disable(void)
+-{
+-	__local_ipi_set(0);
+-}
+-
+ static void ipi_sig_handler(int sig, siginfo_t *si, void *uc)
+ {
+ 	int save_errno = errno;
+ 
+-	signals_enabled = 0;
+-	um_trace_signals_off();
+-
+-	uml_ipi_handler(si->si_value.sival_int);
+-
+-	um_trace_signals_on();
+-	signals_enabled = 1;
++	ipi_signal(si->si_value.sival_int);
+ 
+ 	errno = save_errno;
+ }
+@@ -136,10 +109,15 @@ void __init os_init_smp(void)
+ {
+ 	struct sigaction action = {
+ 		.sa_sigaction = ipi_sig_handler,
+-		.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART,
++		.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART | SA_NODEFER,
+ 	};
+ 
++	/*
++	 * Not the IPI itself: softirqs run at the end of the handler, with
++	 * interrupts on again.
++	 */
+ 	sigfillset(&action.sa_mask);
++	sigdelset(&action.sa_mask, IPI_SIGNAL);
+ 
+ 	if (sigaction(IPI_SIGNAL, &action, NULL) < 0)
+ 		panic("%s: sigaction failed, errno = %d", __func__, errno);
+diff --git a/arch/um/os-Linux/time.c b/arch/um/os-Linux/time.c
+index 4d943ca91..839543d7d 100644
+--- a/arch/um/os-Linux/time.c
++++ b/arch/um/os-Linux/time.c
+@@ -142,20 +142,19 @@ int os_counter_sample(unsigned long long *cycles, unsigned long long *ns)
+ 
+ static __thread int wake_signals;
+ 
++/* All that end an idle sleep */
++static void idle_signals(sigset_t *set)
++{
++	sigemptyset(set);
++	sigaddset(set, SIGALRM);
++	sigaddset(set, IPI_SIGNAL);
++}
++
+ void os_idle_prepare(void)
+ {
+ 	sigset_t set;
+ 
+-	sigemptyset(&set);
+-	sigaddset(&set, SIGALRM);
+-	sigaddset(&set, IPI_SIGNAL);
+-
+-	/*
+-	 * We need to use signalfd rather than sigsuspend in idle sleep
+-	 * because the IPI signal is a real-time signal that carries data,
+-	 * and unlike handling SIGALRM, we cannot simply flag it in
+-	 * signals_pending.
+-	 */
++	idle_signals(&set);
+ 	wake_signals = signalfd(-1, &set, SFD_CLOEXEC);
+ 	if (wake_signals < 0)
+ 		panic("Failed to create signal FD, errno = %d", errno);
+@@ -169,19 +168,13 @@ void os_idle_sleep(void)
+ 	sigset_t set;
+ 
+ 	/*
+-	 * Block SIGALRM while performing the need_resched check.
+-	 * Note that, because IRQs are disabled, the IPI signal is
+-	 * already blocked.
++	 * Interrupts are off, but that only defers signals. Block them while
++	 * looking for deferred ones: one that comes after that ends the poll.
+ 	 */
+-	sigemptyset(&set);
+-	sigaddset(&set, SIGALRM);
++	idle_signals(&set);
+ 	sigprocmask(SIG_BLOCK, &set, NULL);
+ 
+-	/*
+-	 * Because disabling IRQs does not block SIGALRM, it is also
+-	 * necessary to check for any pending timer alarms.
+-	 */
+-	if (!uml_need_resched() && !timer_alarm_pending())
++	if (!uml_need_resched() && !os_signals_pending())
+ 		os_poll(1, &wake_signals);
+ 
+ 	/* Restore the signal mask. */
+diff --git a/mm/memory.c b/mm/memory.c
+index ff338c2ab..582a8bbc4 100644
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -1198,6 +1198,11 @@ copy_present_ptes(struct vm_area_struct *dst_vma, struct vm_area_struct *src_vma
+ 	return 1;
+ }
+ 
++#ifndef vma_alloc_copy_folio
++#define vma_alloc_copy_folio(vma, addr) \
++	vma_alloc_folio(GFP_HIGHUSER_MOVABLE, 0, vma, addr)
++#endif
++
+ static inline struct folio *folio_prealloc(struct mm_struct *src_mm,
+ 		struct vm_area_struct *vma, unsigned long addr, bool need_zero)
+ {
+@@ -1206,7 +1211,7 @@ static inline struct folio *folio_prealloc(struct mm_struct *src_mm,
+ 	if (need_zero)
+ 		new_folio = vma_alloc_zeroed_movable_folio(vma, addr);
+ 	else
+-		new_folio = vma_alloc_folio(GFP_HIGHUSER_MOVABLE, 0, vma, addr);
++		new_folio = vma_alloc_copy_folio(vma, addr);
+ 
+ 	if (!new_folio)
+ 		return NULL;
+-- 
+2.56.1
+

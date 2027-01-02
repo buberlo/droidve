@@ -1,6 +1,6 @@
 # DroidVE documentation
 
-[Project overview](../README.md) · Development preview 0.9.11-dev · Evidence through 1 January 2027
+[Project overview](../README.md) · Published preview [v0.9.11-rc.1](https://github.com/buberlo/droidve/releases/tag/v0.9.11-rc.1) · Evidence through 1 January 2027
 
 [Visual guide to features, architecture and deployment](diagrams/README.md)
 
@@ -16,6 +16,7 @@
 | Pick a desktop, compatibility runtime or ISO workflow | [Guest environments](guests.md) |
 | Install Arch Linux ARM, use Aurora or try Wine | [DroidX](droidx.md) |
 | Check an image or understand catalogue signatures | [Image Store](image-store.md) |
+| Find corresponding source for packaged GPL binaries | [Corresponding source](corresponding-source.md) |
 
 ## Develop and verify
 

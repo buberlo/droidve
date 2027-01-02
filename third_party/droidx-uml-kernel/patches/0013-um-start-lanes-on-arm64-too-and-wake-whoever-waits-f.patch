@@ -1,0 +1,99 @@
+From 6529f03b18957227094b78a7dd8f82fc3939bc4e Mon Sep 17 00:00:00 2001
+From: ecooxai <266546321+ecooxai@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 19:21:02 +0000
+Subject: [PATCH 13/16] um: start lanes on arm64 too, and wake whoever waits
+ for one that died
+
+---
+ arch/um/kernel/skas/mmu.c  |  9 +++++++--
+ arch/um/kernel/skas/stub.c | 25 +++++++++++++++----------
+ 2 files changed, 22 insertions(+), 12 deletions(-)
+
+diff --git a/arch/um/kernel/skas/mmu.c b/arch/um/kernel/skas/mmu.c
+index 867f31b05..cb4eb74eb 100644
+--- a/arch/um/kernel/skas/mmu.c
++++ b/arch/um/kernel/skas/mmu.c
+@@ -238,6 +238,8 @@ void um_add_lane(void)
+ 		((struct stub_data *)ctx->id.stack)->spin_ticks;
+ 
+ 	addr = STUB_DATA + n * STUB_DATA_SIZE;
++	/* mm_sigchld_irq() has to find it, the others not yet */
++	WRITE_ONCE(ctx->lanes[n], lane);
+ 	fd = phys_mapping(uml_to_phys((void *)lane->stack), &offset);
+ 
+ 	by = um_lane_get(&ctx->id);
+@@ -257,10 +259,11 @@ void um_add_lane(void)
+ 		/* The stub may have the pages mapped: they are lost */
+ 		pr_warn_once("no more host threads for a process: %d\n", err);
+ 		ctx->no_more_lanes = true;
++		scoped_guard(spinlock_irqsave, &mm_list_lock)
++			ctx->lanes[n] = NULL;
+ 		kfree(lane);
+ 		return;
+ 	}
+-	ctx->lanes[n] = lane;
+ 	smp_store_release(&ctx->nr_lanes, n + 1);
+ 	wake_up(&ctx->lanes_wait);
+ }
+@@ -284,6 +287,7 @@ int init_new_context(struct task_struct *task, struct mm_struct *mm)
+ 	mutex_init(&mm->context.turnstile);
+ 	spin_lock_init(&mm->context.lanes_lock);
+ 	init_waitqueue_head(&mm->context.lanes_wait);
++	memset(mm->context.lanes, 0, sizeof(mm->context.lanes));
+ 	mm->context.lanes[0] = new_id;
+ 	mm->context.nr_lanes = 1;
+ 	mm->context.no_more_lanes = false;
+@@ -466,7 +470,8 @@ static irqreturn_t mm_sigchld_irq(int irq, void* dev)
+ 				struct stub_data *stub_data;
+ 				printk("Unexpectedly lost MM child! Affected tasks will segfault.");
+ 
+-				for (lane = 0; lane < mm_context->nr_lanes; lane++) {
++				/* Also one that is being added */
++				for (lane = 0; lane < UM_MAX_LANES && mm_context->lanes[lane]; lane++) {
+ 				/* Marks the MM as dead */
+ 				mm_context->lanes[lane]->pid = -1;
+ 
+diff --git a/arch/um/kernel/skas/stub.c b/arch/um/kernel/skas/stub.c
+index 398a09de3..b78354b62 100644
+--- a/arch/um/kernel/skas/stub.c
++++ b/arch/um/kernel/skas/stub.c
+@@ -106,21 +106,26 @@ stub_syscall_handler(void)
+ void __section(".__syscall_stub") __used
+ stub_lane_start(struct stub_data *d)
+ {
+-	struct {
++	/*
++	 * volatile: the compiler may else take the constants from the kernel's
++	 * data, which is not there in a stub.
++	 */
++	volatile struct {
+ 		void  *ss_sp;
+ 		int    ss_flags;
+ 		size_t ss_size;
+-	} stack = {
+-		/*
+-		 * Not all of the stub data: this runs on a stack in there, and
+-		 * the host would take it for the signal stack in use and put
+-		 * the frame below it.
+-		 */
+-		.ss_sp = d->sigstack,
+-		.ss_size = sizeof(d->sigstack),
+-	};
++	} stack;
+ 	unsigned long long mask = 0;
+ 
++	/*
++	 * Not all of the stub data: this runs on a stack in there, and the
++	 * host would take it for the signal stack in use and put the frame
++	 * below it.
++	 */
++	stack.ss_sp = d->sigstack;
++	stack.ss_flags = 0;
++	stack.ss_size = sizeof(d->sigstack);
++
+ 	if (stub_syscall2(__NR_sigaltstack, (unsigned long)&stack, 0) == 0 &&
+ 	    stub_syscall4(__NR_rt_sigprocmask, SIG_SETMASK,
+ 			  (unsigned long)&mask, 0, sizeof(mask)) == 0)
+-- 
+2.56.1
+
