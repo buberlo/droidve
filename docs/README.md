@@ -19,6 +19,7 @@
 | Find corresponding source for packaged kernel or VM binaries | [Corresponding source](corresponding-source.md) |
 | Check an image or understand catalogue signatures | [Image Store](image-store.md) |
 | Import firmware or an OS image you already have | [User-supplied media](user-media.md) |
+| See which remaining guest sessions are still gated | [Remaining guest sessions](caveat-guests.md) |
 
 ## Develop and verify
 
