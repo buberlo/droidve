@@ -344,6 +344,8 @@ void unmap_old_guest_vmas(char* maps_buf, size_t maps_cap, uint64_t staging_star
             bool keep = special || overlaps_any(g_state.host_ranges, g_state.host_range_count, s, e);
             if (!keep && overlaps_any(g_state.runtime_ranges, g_state.runtime_range_count, s, e)) keep = true;
             if (!keep && g_state.altstack_base && s < g_state.altstack_base + g_state.altstack_size && e > g_state.altstack_base) keep = true;
+            if (!keep && g_state.cmdline_base && s < g_state.cmdline_base + g_state.cmdline_cap && e > g_state.cmdline_base) keep = true;
+            if (!keep && g_state.auxv_base && s < g_state.auxv_base + g_state.auxv_cap && e > g_state.auxv_base) keep = true;
             if (!keep && g_state.shm_table && s < reinterpret_cast<uint64_t>(g_state.shm_table) + g_state.shm_table_size &&
                 e > reinterpret_cast<uint64_t>(g_state.shm_table)) keep = true;
             if (!keep && s < staging_end && e > staging_start) keep = true;
@@ -457,6 +459,7 @@ void capture_host_ranges() {
                              reinterpret_cast<long>(self_exe), sizeof(self_exe) - 1);
     if (elen > 0) self_exe[elen] = '\0';
     else self_exe[0] = '\0';
+    rt_str_copy(g_state.runtime_exe, sizeof(g_state.runtime_exe), self_exe);
 
     long mfd = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>("/proc/self/maps"),
                             O_RDONLY | O_CLOEXEC, 0);
@@ -700,6 +703,7 @@ int load_and_exec(int dirfd,
     // Point of no return when replacing an existing guest image (uc != nullptr).
     if (uc != nullptr) {
         close_cloexec_fds(main_fd, interp_fd, g_state.log_fd);
+        disable_guest_altstack();
         reset_signals_for_exec();
         uint64_t cur_sp = reinterpret_cast<uint64_t>(&main_fd);
         unmap_old_guest_vmas(sc->maps_buf, kMapsBufSize, staging_base, staging_end, cur_sp);
@@ -741,6 +745,8 @@ int load_and_exec(int dirfd,
     uint64_t new_sp = build_guest_stack(stack_top, sc->arg_list, argc, sc->env_list, envc,
                                         sc->arg_ptrs, sc->env_ptrs, sc->main_vpath,
                                         sc->main_elf, sc->main_elf.has_interp ? &sc->interp_elf : nullptr);
+    save_guest_cmdline(sc->arg_list, argc);
+    save_guest_auxv(new_sp);
     uint64_t entry_pc = sc->main_elf.has_interp ? sc->interp_elf.entry : sc->main_elf.entry;
 
     // Update virtual /proc/self/exe and thread/process comm name.
@@ -759,6 +765,66 @@ int load_and_exec(int dirfd,
         out_entry->pc = entry_pc;
     }
     return 0;
+}
+
+void save_guest_cmdline(char* const* argv, size_t argc) {
+    size_t need = 1;
+    for (size_t i = 0; i < argc; ++i) {
+        need += rt_strlen(argv[i]) + 1;
+    }
+    uint64_t page = g_state.page_size ? g_state.page_size : 4096;
+    uint64_t cap = (need + page - 1) & ~(page - 1);
+    if (cap < page) cap = page;
+    long mapped = raw_syscall6(__NR_mmap, 0, static_cast<long>(cap), PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mapped < 0 && mapped > -4096) return;
+    auto* dst = reinterpret_cast<char*>(mapped);
+    size_t off = 0;
+    for (size_t i = 0; i < argc; ++i) {
+        size_t n = rt_strlen(argv[i]);
+        rt_memcpy(dst + off, argv[i], n);
+        off += n;
+        dst[off++] = '\0';
+    }
+    if (off == 0) dst[off++] = '\0';
+    uint64_t old = g_state.cmdline_base;
+    uint64_t old_cap = g_state.cmdline_cap;
+    g_state.cmdline_base = static_cast<uint64_t>(mapped);
+    g_state.cmdline_cap = cap;
+    g_state.cmdline_len = off;
+    if (old) raw_syscall2(__NR_munmap, static_cast<long>(old), static_cast<long>(old_cap));
+}
+
+void save_guest_auxv(uint64_t sp) {
+    auto* w = reinterpret_cast<uint64_t*>(sp);
+    size_t argc = static_cast<size_t>(w[0]);
+    size_t i = 1 + argc + 1;
+    while (w[i]) ++i;
+    ++i;
+    size_t start = i;
+    while (w[i] != 0 && i - start < 128) i += 2;
+    i += 2;
+    size_t bytes = (i - start) * sizeof(uint64_t);
+    uint64_t page = g_state.page_size ? g_state.page_size : 4096;
+    uint64_t cap = (bytes + page - 1) & ~(page - 1);
+    if (cap < page) cap = page;
+    long mapped = raw_syscall6(__NR_mmap, 0, static_cast<long>(cap), PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mapped < 0 && mapped > -4096) return;
+    rt_memcpy(reinterpret_cast<void*>(mapped), w + start, bytes);
+    uint64_t old = g_state.auxv_base;
+    uint64_t old_cap = g_state.auxv_cap;
+    g_state.auxv_base = static_cast<uint64_t>(mapped);
+    g_state.auxv_cap = cap;
+    g_state.auxv_len = bytes;
+    if (old) raw_syscall2(__NR_munmap, static_cast<long>(old), static_cast<long>(old_cap));
+}
+
+void disable_guest_altstack() {
+    stack_t off{};
+    off.ss_flags = SS_DISABLE;
+    raw_syscall2(__NR_sigaltstack, reinterpret_cast<long>(&off), 0);
+    reset_altstack_views();
 }
 
 }  // namespace plx

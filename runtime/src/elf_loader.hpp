@@ -30,4 +30,14 @@ int load_and_exec(int dirfd,
 // Helper used at initial startup to record executable ranges of our runtime + vdso/vvar.
 void capture_host_ranges();
 
+// Record the guest argv served by /proc/self/cmdline. Emulated exec does not
+// update the kernel's saved command line, and Rust reads that file for argv[0].
+void save_guest_cmdline(char* const* argv, size_t argc);
+void save_guest_auxv(uint64_t sp);
+
+// Real execve disables the alternate signal stack. Emulated exec must do the same
+// before the previous stack mapping is released.
+void disable_guest_altstack();
+void reset_altstack_views();
+
 }  // namespace plx

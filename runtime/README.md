@@ -27,6 +27,16 @@ guest `uname().nodename` and `HOSTNAME`. It leaves the host UTS namespace and
   PID and lock files, to the rootfs. Metadata lives on the corresponding
   inodes. Avoid writable hard links across roots. Selected devices, procfs,
   sysfs and an optional `--phone` directory expose host resources.
+  `/proc/self/cmdline` returns the guest argv, `/proc/self/auxv` and
+  `prctl(PR_GET_AUXV)` return the guest auxiliary vector, and
+  `/proc/self/maps` rewrites host paths to guest paths. The runtime
+  executable mapping is shown as the guest program. Emulated exec updates
+  none of those kernel records. Ubuntu 26.04 uutils reads `AT_EXECFN`
+  through `PR_GET_AUXV`.
+- Guest `sigaltstack` requests smaller than the SIGSYS handler stack are
+  enlarged to 256 KiB. The handler still reports the stack the guest asked
+  for. Rust runtimes install a minimum-size alternate stack, and path
+  translation does not fit on it.
 - `sysvshm.*` uses an anonymous shared table and futex per launch, inherited
   across fork and retained across emulated exec. Backing files live under
   guest `/dev/shm/.plx-sysv-<id>-<shmid>`. There are no named memfds.
