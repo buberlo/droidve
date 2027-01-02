@@ -490,6 +490,23 @@
     if(entry)selectView(entry.type,entry.node,entry.id||null);
     else selectView('datacenter');
   };
+  window.dveExternalView=()=>{
+    const local=(state.localGuests||[]).find(g=>g.id===state.selected.guestId);
+    return JSON.stringify({
+      type:state.selected.type,
+      nodeId:state.selected.nodeId,
+      guestId:state.selected.guestId,
+      guestTab:state.guestTab,
+      name:local?.name||''
+    });
+  };
+  window.dveShowExternalGuest=async (selection,tab)=>{
+    await window.dveNavigate(selection);
+    if(tab==='desktop'||tab==='console'){
+      state.guestTab=tab;
+      renderGuestView();
+    }
+  };
   function selectView(type, nodeId = null, guestId = null) {
     hideService();draft=null;
     window.dispatchEvent(new Event("dve-disconnect"));

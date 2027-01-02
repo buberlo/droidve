@@ -62,11 +62,12 @@ public final class GuestWorkspace {
     public static void home(Activity host) { navigate(host,""); }
 
     private static void navigate(Activity host, String selection) {
-        host.startActivity(new Intent(host, DashboardActivity.class)
+        ExternalDisplay.launchOnDefault(host, new Intent(host, DashboardActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 .putExtra("selection", selection));
         // Windows setup owns its worker until installation has completed.
-        if (host.getClass().getName().startsWith("dev.idroid.panel.")) host.finish();
+        if (host.getClass().getName().startsWith("dev.idroid.panel.") && !ExternalDisplay.onSecondary(host))
+            host.finish();
     }
 
     static File inventory(Activity host) { return new File(host.getCacheDir(),"inventory.json"); }
@@ -185,6 +186,10 @@ public final class GuestWorkspace {
             bar.addView(share,WRAP,MATCH);
             new GuestScreen(host,surface,share,guest,controls);
         }
+        TextView external=label("External",0xff92d7ff,14,true);
+        external.setContentDescription("Show on external display");
+        external.setVisibility(ExternalDisplay.available(host)?View.VISIBLE:View.GONE);
+        bar.addView(external,WRAP,MATCH);
         TextView full=label("⛶",0xffffffff,22,false);
         full.setContentDescription("Full screen");
         bar.addView(full,WRAP,MATCH);
@@ -193,7 +198,27 @@ public final class GuestWorkspace {
         restore.setVisibility(View.GONE);
         root.addView(restore,new FrameLayout.LayoutParams(WRAP,dp(36),Gravity.END|Gravity.TOP));
         full.setOnClickListener(v->{bar.setVisibility(View.GONE);rail.setVisibility(View.GONE);restore.setVisibility(View.VISIBLE);});
-        restore.setOnClickListener(v->{bar.setVisibility(View.VISIBLE);rail.setVisibility(View.VISIBLE);restore.setVisibility(View.GONE);});
+        restore.setOnClickListener(v->{
+            if(ExternalDisplay.onSecondary(host)) ExternalDisplay.returnToTablet(host);
+            bar.setVisibility(View.VISIBLE);rail.setVisibility(View.VISIBLE);restore.setVisibility(View.GONE);
+        });
+        external.setOnClickListener(v->ExternalDisplay.showGuestActivity(host));
+        Runnable immersive=()->{
+            boolean secondary=ExternalDisplay.onSecondary(host);
+            if(secondary){
+                bar.setVisibility(View.GONE);rail.setVisibility(View.GONE);restore.setVisibility(View.VISIBLE);
+                restore.setText("Show on tablet");
+            } else {
+                restore.setText("‹ DroidVE");
+            }
+            external.setVisibility(!secondary && ExternalDisplay.available(host)?View.VISIBLE:View.GONE);
+        };
+        android.hardware.display.DisplayManager.DisplayListener displays=ExternalDisplay.listen(host, available->immersive.run());
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){immersive.run();}
+            public void onViewDetachedFromWindow(View v){ExternalDisplay.unlisten(host, displays);}
+        });
+        root.post(immersive);
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,in)->{
             android.graphics.Insets safe=in.getInsets(WindowInsets.Type.statusBars()|WindowInsets.Type.displayCutout());
             v.setPadding(safe.left,safe.top,safe.right,in.getInsets(WindowInsets.Type.navigationBars()).bottom);

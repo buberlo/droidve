@@ -38,6 +38,8 @@ The evidence spans different builds and profiles. See [device results](vm-testin
 
 A closed browser tab is insufficient proof that a guest has shut down. A file copied into a guest can remain there after sharing ends. Keep passwords, clipboard contents and personal files out of test recordings.
 
+An experimental, hardware-untested path can place a guest console on a USB-C DisplayPort monitor. See [External display](external-display.md).
+
 ## ISO virtual machines and hardware limits
 
 Use **New Guest → ISO virtual machine** for installation media. Supported import routes include the file picker, an HTTPS URL with a digest and selected catalogue entries. Review [media import and VM profiles](vm-testing.md) before allocating a disk. Matching a digest verifies the selected bytes. It does not grant Android permission to execute a custom kernel.
