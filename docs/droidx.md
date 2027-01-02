@@ -20,7 +20,7 @@ The guest image includes application suggestions. A visible browser icon does no
 
 * A separate Linux kernel executes in user mode with the DroidVE app's Android identity. This is experimental and provides no hardware VM isolation. Only run trusted workloads.
 * Graphics acceleration and user file sharing are unavailable. The private hostfs mount supplies only guest installation files.
-* The packaged GPLv2 kernel and stub come from the pinned upstream beta. The build downloads the upstream archive to its private cache and packages only those two checked components, license text and source references. It does not install DroidX. Review [upstream licensing](https://github.com/ecooxai/droidx#licences) and supply complete corresponding kernel sources before redistribution.
+* The packaged GPLv2 kernel and stub come from the pinned upstream beta. The build downloads the upstream archive to its private cache and packages only those two checked components, license text and source references. It does not install DroidX. Complete corresponding source is Linux 7.2-rc4 from [zalexdev/linux-um-arm64 at `32e5e10b81d8882bdaf77b71e4106a941840c750`](https://github.com/zalexdev/linux-um-arm64/tree/32e5e10b81d8882bdaf77b71e4106a941840c750), the [DroidX patches at `bc0e3cc6db913328006a3f4760c62a4f32731f27`](https://github.com/ecooxai/droidx/tree/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel/patches), and the configuration fragments in [`docs/uml-kernel/`](uml-kernel/). See [Corresponding source](corresponding-source.md) and [upstream licensing](https://github.com/ecooxai/droidx#licences).
 
 ## Evidence
 
