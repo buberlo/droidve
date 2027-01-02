@@ -18,6 +18,7 @@
 | Install Arch Linux ARM, use Aurora or try Wine | [DroidX](droidx.md) |
 | Find corresponding source for packaged kernel or VM binaries | [Corresponding source](corresponding-source.md) |
 | Check an image or understand catalogue signatures | [Image Store](image-store.md) |
+| See how Gitea and llama.cpp images are downloaded | [Catalogue appliance images](appliance-images.md) |
 
 ## Develop and verify
 

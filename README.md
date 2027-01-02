@@ -80,7 +80,7 @@ Older MVP releases published ARM64 appliance tarballs. The current preview relea
 ./scripts/build_appliances.sh --arch arm64 --target all
 ```
 
-Place the resulting `gitea-debian13-arm64.tar.gz`, `llama-cpp-debian13-arm64.tar.gz`, and `debian13-minimal-arm64.tar.gz` files in your controller's `--appliance-dir` (default: `<data-dir>/appliances` or `./appliances`).
+Place the resulting `gitea-debian13-arm64.tar.gz`, `llama-cpp-debian13-arm64.tar.gz`, and `debian13-minimal-arm64.tar.gz` files in your controller's `--appliance-dir` (default: `<data-dir>/appliances` or `./appliances`). A controller that is missing a catalogue archive with a pinned download URL fetches it from the matching GitHub Release, verifies the signed SHA-256, and stores it in that directory. See [Catalogue appliance images](docs/appliance-images.md).
 
 ### Step 2 — Start the controller on Linux or Apple Silicon
 
@@ -184,7 +184,7 @@ DroidVE is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — 
 - **User-Mode Linux kernel**: The combined package includes the DroidX ARM64 UML kernel and stub under GPL-2.0. Complete corresponding source is Linux 7.2-rc4 from [zalexdev/linux-um-arm64 at `32e5e10b81d8882bdaf77b71e4106a941840c750`](https://github.com/zalexdev/linux-um-arm64/tree/32e5e10b81d8882bdaf77b71e4106a941840c750), the [DroidX kernel patches and configuration at `bc0e3cc6db913328006a3f4760c62a4f32731f27`](https://github.com/ecooxai/droidx/tree/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel), and the config fragments in [`docs/uml-kernel/`](docs/uml-kernel/).
 - **Optional VM runtime**: VM-enabled builds can package QEMU 11.1.4 and elfutils/libdw 0.197. Corresponding source pins are in [`scripts/vm-sources.json`](scripts/vm-sources.json).
 - **Pi-hole FTL**: The worker embeds a patched FTL v6.9.1 executable under the EUPL-1.2. See [`core/internal/runtime/pihole/`](core/internal/runtime/pihole/).
-- **Appliances**: Appliance definitions reference upstream projects such as Debian (DFSG), Gitea (MIT), and llama.cpp (MIT), packaged separately via `scripts/build_appliances.sh`.
+- **Appliances**: Appliance definitions reference upstream projects such as Debian (DFSG), Gitea (MIT), and llama.cpp (MIT), packaged separately via `scripts/build_appliances.sh`. Missing Gitea and llama.cpp archives are downloaded from the pinned release and checked against the signed image store. Corresponding source for those archives is listed in [docs/corresponding-source.md](docs/corresponding-source.md).
 
 See the [experimental DroidX ARM64 guest guide](docs/droidx.md) for installation, console access and limitations.
 

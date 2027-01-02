@@ -195,7 +195,29 @@ func (s *Server) handleDownloadImage(w http.ResponseWriter, r *http.Request) {
 
 	fullPath, info, found := s.locateImage(filename)
 	if !found {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("image %q not found in appliance directory %q", filename, s.applianceDir))
+		if r.Method == http.MethodHead {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("image %q not found in appliance directory %q", filename, s.applianceDir))
+			return
+		}
+		if err := s.ensureControllerImage(r.Context(), filename); err != nil {
+			status := http.StatusNotFound
+			if strings.Contains(err.Error(), "offline") || strings.Contains(err.Error(), "unreachable") {
+				status = http.StatusServiceUnavailable
+			} else if strings.Contains(err.Error(), "SHA-256") || strings.Contains(err.Error(), "signature") {
+				status = http.StatusBadGateway
+			} else if !strings.Contains(err.Error(), "not found in appliance directory") {
+				status = http.StatusBadGateway
+			}
+			writeError(w, status, err.Error())
+			return
+		}
+		fullPath, info, found = s.locateImage(filename)
+		if !found {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("image %q not found in appliance directory %q", filename, s.applianceDir))
+			return
+		}
+	} else if err := s.verifyLocalImage(fullPath, info, filename); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 

@@ -60,6 +60,18 @@ The FTL binary is statically linked. The Alpine packages used for that lab build
 
 ## Other packaged engines
 
-The headless Linux runtime is adapted from PocketLinux and PocketNT and is covered by this repository under GPL-3.0. The combined package also adapts iDroid v0.14.1 and PocketNT v0.3.1. Upstream license texts are packaged under `assets/licenses`. Guest firmware and guest operating-system images are downloaded separately and are not part of this source offer.
+The headless Linux runtime is adapted from PocketLinux and PocketNT and is covered by this repository under GPL-3.0. The combined package also adapts iDroid v0.14.1 and PocketNT v0.3.1. Upstream license texts are packaged under `assets/licenses`. Guest firmware is downloaded separately.
+
+## Downloadable appliance images
+
+Gitea, llama.cpp and the Debian 13 base are distributed as separate release archives, not inside the APK. The controller downloads a missing archive from the pinned GitHub Release URL and accepts it only after the signed image-store digest matches. Rebuild and publication steps are in [Catalogue appliance images](appliance-images.md).
+
+| Archive | Contents | Corresponding source |
+| --- | --- | --- |
+| `debian13-minimal-arm64.tar.gz` | Debian 13 (`trixie`) ARM64 minbase built by [`scripts/build_appliances.sh`](../scripts/build_appliances.sh) | Debian source packages for the installed `.deb` files. The builder records package names from the current `trixie` index. |
+| `gitea-debian13-arm64.tar.gz` | Debian 13 base plus Gitea 1.23.6 | [Gitea 1.23.6](https://github.com/go-gitea/gitea/releases/tag/v1.23.6) (MIT) and the Debian packages installed into the image, including `git` |
+| `llama-cpp-debian13-arm64.tar.gz` | Debian 13 base plus llama.cpp `b13810` and SmolLM2-135M-Instruct Q4_K_M | [llama.cpp b13810](https://github.com/ggml-org/llama.cpp/releases/tag/b13810) (MIT), [SmolLM2-135M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF) (Apache-2.0) and the Debian packages installed into the image |
+
+These archives contain copyleft Debian binaries. Redistributing a release archive requires the corresponding Debian source for those binaries, or a written offer that satisfies the applicable GPL terms. The DroidVE appliance builder is the preferred rebuild recipe.
 
 Zstandard in `runtime/setup/third_party` is used under the BSD-3-Clause option.

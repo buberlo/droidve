@@ -6,6 +6,8 @@ The store covers immutable distribution images. Live guest disks, installed Appl
 
 The controller checks signed ISO filenames at upload and before VM launch. Custom ISOs remain usable and appear as unsigned. Service archives and firmware are checked during a store scan. They are not continuously monitored. The signed catalog and public key ship in the APK. The signing seed stays on the signing workstation in ~/.config/droidve/store.seed with mode 0600. Keep a private backup. Anyone with this file can issue new store signatures.
 
+When a catalogue service archive is missing locally, the controller downloads it from the pinned release URL and accepts the file only if the size, SHA-256 and Ed25519 signature match this catalog. See [Catalogue appliance images](appliance-images.md).
+
 ## Updating the catalog
 
 Run commands in core. For a new signing identity only, use `go run ./cmd/imagestore -init` and independently confirm the printed public key before pinning it in internal/controller/images.pub. The command refuses to overwrite an existing key. Reuse the current key for regular updates.

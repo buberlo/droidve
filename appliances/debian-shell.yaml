@@ -12,7 +12,10 @@ runtime:
   base: debian-13
 image:
   url: "controller:///api/v1/images/debian13-minimal-{arch}.tar.gz"
-  sha256: ""
+  local: "debian13-minimal-{arch}.tar.gz"
+  download: "https://github.com/buberlo/droidve/releases/download/v0.1.1-mvp/debian13-minimal-{arch}.tar.gz"
+  sha256: "d3d136bf4fe67aaa33d876c751dc1f56a062c555031970a1c222db76db19c1b2"
+  size: 32416061
 start:
   command: ["/bin/sh", "-i"]
   workdir: "/root"
