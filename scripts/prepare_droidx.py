@@ -53,8 +53,15 @@ def stage(work, apk):
     shutil.copyfile(Path(__file__).parent / 'uml-lab/GPL-2.0.txt', licenses / 'GPL-2.0.txt')
     (licenses / 'sources.json').write_text(json.dumps({
         'release': BETA, 'sha256': EXPECTED, 'components': KERNEL,
+        'kernel_version': '7.2-rc4',
         'kernel': 'https://github.com/zalexdev/linux-um-arm64/tree/32e5e10b81d8882bdaf77b71e4106a941840c750',
-        'patches': 'https://github.com/ecooxai/droidx/tree/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel',
+        'kernel_archive': 'https://github.com/zalexdev/linux-um-arm64/archive/32e5e10b81d8882bdaf77b71e4106a941840c750.tar.gz',
+        'patches': 'https://github.com/ecooxai/droidx/tree/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel/patches',
+        'config': [
+            'https://github.com/ecooxai/droidx/blob/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel/ldroid.config',
+            'https://github.com/ecooxai/droidx/blob/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel/arm64.config'
+        ],
+        'corresponding_source': 'https://github.com/buberlo/droidve/blob/main/docs/corresponding-source.md',
         'license': 'GPL-2.0-only'
     }, indent=2)+'\n')
     print('Verified standalone ARM64 UML kernel and stub')

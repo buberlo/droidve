@@ -53,7 +53,21 @@ SUCH DAMAGE.
 
 The separate ARM64 User-Mode Linux kernel and kernel stub are from the
 DroidX v0.1-beta release (https://github.com/ecooxai/droidx). The kernel
-and its patches are GPL version 2. See assets/licenses/uml/sources.json.
+and its patches are GPL version 2. Complete corresponding source is:
+
+- Linux 7.2-rc4 tree: zalexdev/linux-um-arm64 at commit
+  32e5e10b81d8882bdaf77b71e4106a941840c750
+  https://github.com/zalexdev/linux-um-arm64/tree/32e5e10b81d8882bdaf77b71e4106a941840c750
+  archive: https://github.com/zalexdev/linux-um-arm64/archive/32e5e10b81d8882bdaf77b71e4106a941840c750.tar.gz
+- DroidX patches 0001-0016 and kernel directory at commit
+  bc0e3cc6db913328006a3f4760c62a4f32731f27
+  https://github.com/ecooxai/droidx/tree/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel
+- Configuration fragments: docs/uml-kernel/ldroid.config and
+  docs/uml-kernel/arm64.config
+- Packaged binary digests and the same pins: assets/licenses/uml/sources.json
+  in the APK, and docs/corresponding-source.md in this repository
+- License text: scripts/uml-lab/GPL-2.0.txt
+
 DroidVE implements its own launcher. The DroidX application, artwork and
 guest disk are not bundled. The optional Arch disk downloads from upstream.
 
@@ -63,12 +77,24 @@ its license texts. The accompanying dependency-licenses.zip contains the
 Rust dependency notices. Both are installed in the guest under /opt/ha-python.
 See core/internal/runtime/homeassistant/README.md for the source and build.
 
+The Pi-hole worker includes a patched Pi-hole FTL v6.9.1 executable
+(EUPL-1.2). Corresponding source is the upstream v6.9.1 archive, the
+loopback patch, and the build record in
+core/internal/runtime/pihole/. See docs/corresponding-source.md.
+
 For builds including the optional Android VM runtime, see
 assets/licenses/vm/components.json for package URLs, SHA-256 digests,
 archive member matches and references to bundled notice files. Termux
 license links are resolved using the pinned termux-licenses package.
-Firmware notices are also included under assets/qemu. The inventory
-identifies binary inputs and is not an offer of corresponding source.
-For libdw and qemu-system-aarch64-headless, the VM inventory also
-identifies upstream notices extracted from elfutils and QEMU releases.
-See docs/vm-testing.md for the source verification procedure.
+Firmware notices are also included under assets/qemu.
+
+Corresponding source for the packaged QEMU 11.1.4 and elfutils/libdw 0.197
+binaries is the upstream release archive plus the Termux patches and recipe
+tree pinned in scripts/vm-sources.json:
+
+- QEMU: https://download.qemu.org/qemu-11.1.4.tar.xz
+- elfutils: https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2
+- Termux recipes: https://github.com/termux/termux-packages/tree/c9944c13f5ee3331ef6c4584c3e874d2b9e4ae3f
+
+See docs/vm-testing.md for the source verification procedure and
+docs/corresponding-source.md for the redistribution source offer.
