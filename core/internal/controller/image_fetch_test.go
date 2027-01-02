@@ -18,6 +18,20 @@ import (
 	"github.com/buberlo/droidve/internal/imagestore"
 )
 
+func TestNewLeavesProcessTempDirAlone(t *testing.T) {
+	before := os.Getenv("TMPDIR")
+	srv := newDownloadTestServer(t, "", "", "")
+	if srv == nil {
+		t.Fatal("controller.New returned nil")
+	}
+	if got := os.Getenv("TMPDIR"); got != before {
+		t.Fatalf("controller.New changed TMPDIR from %q to %q", before, got)
+	}
+	if _, err := os.Stat(os.TempDir()); err != nil {
+		t.Fatalf("process temp dir is unusable after controller.New: %v", err)
+	}
+}
+
 func TestCatalogueDownloadPins(t *testing.T) {
 	srv := newDownloadTestServer(t, "", "", "")
 	for _, name := range []string{"gitea", "llama-cpp", "debian-shell"} {

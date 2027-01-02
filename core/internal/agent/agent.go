@@ -89,9 +89,6 @@ func New(cfg Config) (*Agent, error) {
 	if err := os.MkdirAll(tmpDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create agent tmp dir: %w", err)
 	}
-	if os.Getenv("TMPDIR") == "" {
-		_ = os.Setenv("TMPDIR", tmpDir)
-	}
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "cache", "images"), 0o755); err != nil {
 		return nil, fmt.Errorf("create image cache dir: %w", err)
 	}

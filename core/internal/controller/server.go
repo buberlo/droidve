@@ -80,9 +80,6 @@ func New(cfg Config) (*Server, error) {
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "tmp"), 0o700); err != nil {
 		return nil, fmt.Errorf("create controller tmp dir: %w", err)
 	}
-	if os.Getenv("TMPDIR") == "" {
-		_ = os.Setenv("TMPDIR", filepath.Join(cfg.DataDir, "tmp"))
-	}
 
 	applianceDir := strings.TrimSpace(cfg.ApplianceDir)
 	fallbackDir := ""
