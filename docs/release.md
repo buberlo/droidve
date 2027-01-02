@@ -21,7 +21,7 @@ sha256sum -c SHA256SUMS.txt
 
 On macOS, `shasum -a 256 -c SHA256SUMS.txt` is the equivalent check.
 
-This exact `v0.9.11-rc.1` APK has been checked locally for package identity, signing, alignment and packaged components. **It has not been installed on the reference REDMAGIC Astra.** Earlier Astra results in this repository come from development builds, including the debug-signed `0.9.11-dev` package with version code 9.
+This exact `v0.9.11-rc.1` APK has been checked locally for package identity, signing, alignment and packaged components. On 2 January 2027 it was installed fresh and tested on the reference REDMAGIC Astra; see [evidence 361](v1-current.md#361--published-rc1-fresh-installation-and-catalogue-run-2-january-2027). Earlier Astra results in this repository come from development builds, including the debug-signed `0.9.11-dev` package with version code 9.
 
 The repository default manifest and controller version string remain `0.9.11-dev` with version code 9. A local source build without `DROIDVE_VERSION` and `DROIDVE_VERSION_CODE` therefore does not reproduce the published preview identity.
 

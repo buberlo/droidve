@@ -105,4 +105,34 @@ Start the model first. When multiple model servers are available, select the int
 
 ## Published rc.1 on the main Astra
 
-On 2 January 2027 the published `v0.9.11-rc.1` APK could not be installed over the main Astra server. That server runs the debug-signed 0.9.11-dev (code 9), and rc.1 carries the separate release certificate. See [signature check 361](v1-current.md#361--published-rc1-signature-check-on-the-main-astra-installation-2-january-2027). Every entry is untested on the published rc.1 APK.
+On 2 January 2027 the published v0.9.11-rc.1 APK was installed fresh on the main REDMAGIC Astra NP05J. It uses a different signing certificate from the earlier debug-signed development build and cannot update that build in place. 9 Passed, 15 Limited, 2 Failed and 0 Untested among the 26 catalogue entries; DroidX: Limited. See [evidence 361](v1-current.md#361--published-rc1-fresh-installation-and-catalogue-run-2-january-2027). Gitea and llama.cpp could not be installed because their image archives were missing from the fresh controller. The historical tables above retain their earlier results.
+
+| Entry | Published rc.1 |
+| --- | --- |
+| Debian | Passed |
+| Ubuntu | Passed |
+| Alpine | Passed |
+| PostgreSQL | Passed |
+| Redis | Passed |
+| Gitea | Failed |
+| code-server | Limited |
+| Mosquitto | Passed |
+| Node-RED | Passed |
+| Home Assistant | Limited |
+| AdGuard Home | Limited |
+| Pi-hole | Limited |
+| WireGuard | Limited |
+| Nextcloud | Limited |
+| Syncthing | Limited |
+| File Browser | Passed |
+| Immich | Limited |
+| PhotoPrism | Limited |
+| Jellyfin | Limited |
+| Navidrome | Passed |
+| Audiobookshelf | Limited |
+| llama.cpp | Failed |
+| Open WebUI | Limited |
+| Vaultwarden | Limited |
+| Uptime Kuma | Limited |
+| Grafana | Limited |
+| DroidX (additional desktop) | Limited |
