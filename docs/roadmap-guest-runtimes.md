@@ -4,7 +4,7 @@
 
 This note records which external projects can join DroidVE, and how. DroidVE stays a rootless ARM64 Android home server. The reference device is the REDMAGIC Astra (Android 16, Snapdragon, 4 KiB pages, no usable KVM on the tested firmware). Guest operating systems stay in the App Store or in **New Guest**. Containers are a separate area, the same way Proxmox separates virtual machines from containers.
 
-Investigation date: 2 January 2027. Licenses were read from each project's published `LICENSE` or `COPYING` file, or from the repository metadata when no license file exists. A later owner decision can change a classification. Nothing in this note is a legal opinion.
+Investigation date: 2 January 2027. Licenses were read from each project's published `LICENSE` or `COPYING` file, or from the repository metadata when no license file exists. The owner license decision below is binding for this roadmap. Nothing in this note is a legal opinion.
 
 ## How to read the matrix
 
@@ -14,7 +14,17 @@ Investigation date: 2 January 2027. Licenses were read from each project's publi
 | **Feasible with caveats** | Technically related, but blocked on device work, a license decision, a large native port, missing KVM, or user-supplied proprietary media. |
 | **Not feasible** | License, redistribution, abandonment, or architecture prevents integration in the current product. |
 
-DroidVE is GPL-3.0. Combining code is safe when the other work is GPL-3.0, GPL-3.0-or-later, GPL-2.0-or-later, LGPL, MIT, BSD or Apache-2.0, with notices kept. GPL-2.0-only cannot be linked into a GPL-3.0 program. AGPL-3.0 can be combined only if the combined work is offered under AGPL-3.0, including the network-source rule. A custom source-available license is not treated as open source.
+DroidVE stays GPL-3.0. Combining code is safe when the other work is GPL-3.0, GPL-3.0-or-later, GPL-2.0-or-later, LGPL, MIT, BSD or Apache-2.0, with notices kept. A custom source-available license is not treated as open source.
+
+## Owner license decision
+
+DroidVE itself remains GPL-3.0. It is not relicensed to AGPL-3.0.
+
+AGPL projects — Droidmony, Rosetta/ASL and Appine — may be integrated only as separate modules or processes. They talk to DroidVE over a defined IPC or API boundary. Their code is not linked into DroidVE. Each module keeps its own source offer and handles the AGPL network-source obligations for that module.
+
+The same shape applies to GPL-2.0-only Podroid. Podroid code is not linked into the GPL-3.0 DroidVE program. A separate Podroid process may speak the Containers API.
+
+Omdroid, Twoyi and Sailfish stay out.
 
 Rootless execution is required. Projects that need Magisk, KernelSU, a custom kernel or KVM are caveats on the Astra, even when they work on other phones.
 
@@ -36,14 +46,14 @@ Proprietary firmware, ROMs, Windows images, HarmonyOS packages, Sailfish images,
 | Project | License | Root | Fit | Class | Reason |
 | --- | --- | --- | --- | --- | --- |
 | [Omdroid](https://github.com/zweck/omdroid) | MITNC-1.1, source-available, not OSI | No | Arch + Hyprland via PRoot | **Not feasible** | The published license adds AI-training and excluded-party terms that GPL-3.0 cannot absorb. The APK is about 1.2 GB and expects 12 GB RAM. DroidX already covers Arch with its own kernel. |
-| [Droidmony](https://github.com/NarYuki/Droidmony) | AGPL-3.0 | No | HarmonyOS 7, iDroid-style | **Feasible with caveats** | Combining AGPL code would require relicensing the combined DroidVE work as AGPL-3.0. Firmware is 7–16 GB and user-supplied. Snapdragon is the supported GPU path. |
+| [Droidmony](https://github.com/NarYuki/Droidmony) | AGPL-3.0 | No | HarmonyOS 7, iDroid-style | **Feasible with caveats** | Allowed only as a separate optional module behind the IPC boundary. DroidVE stays GPL-3.0. Firmware is 7–16 GB and user-supplied. Snapdragon is the supported GPU path. |
 | [WinDroid](https://github.com/WindySha/WinDroid) | GPL-3.0 | No | Windows 10 Mobile on PocketNT | **Feasible with caveats** | License fits. The Windows image is Microsoft software and must be imported by the user. The kernel is a large PocketNT derivative and needs Astra testing. DroidVE already ships a PocketNT Windows 11 application session. |
 | [iDroid extra modes](https://github.com/tiann/iDroid) | GPL-3.0-or-later | No | iPadOS, watchOS, macOS, tvOS | **Feasible now** | Already integrated. `docs/guests.md` and the interactive-session picker list iPadOS, macOS, watchOS and tvOS. Firmware stays on Apple's servers or a user file. visionOS and HomeView are later caveats. |
 | [Twoyi](https://github.com/twoyi/twoyi) | MPL-2.0 | No | Android inside an app | **Not feasible** | Upstream discontinued the project. The ROM is not fully buildable from the published tree. Supported hosts stop at Android 12. |
-| [Rosetta / ASL](https://github.com/Android-Subsystem-for-Linux/rosetta) | AGPL-3.0 with a §7 driver permission | No | Docker Engine, gVisor, x86 translation, Wayland, Wine | **Feasible with caveats** | Belongs in the Containers area as a future backend, not in the OS Store. AGPL combination needs an owner decision. The engine is a large Bazel/Android service pool. |
+| [Rosetta / ASL](https://github.com/Android-Subsystem-for-Linux/rosetta) | AGPL-3.0 with a §7 driver permission | No | Docker Engine, gVisor, x86 translation, Wayland, Wine | **Feasible with caveats** | Containers backend only, as a separate AGPL process. Not linked into DroidVE. The engine is a large Bazel/Android service pool and needs Astra testing. |
 | [Cortex](https://github.com/ssfuisu/cortex) | Apache-2.0 | No | Ubuntu 26.04 without PRoot | **Feasible now** for the Ubuntu 26.04 guest; **caveats** for the Cortex hook library | Official Ubuntu Base 26.04.1 ARM64 can boot on the existing DroidVE Linux runtime. Cortex's `LD_PRELOAD` engine is a separate runtime and is not packaged in this step. |
-| [Appine](https://github.com/mthli/appine) | AGPL-3.0-or-later | No | Rust userspace kernel, Alpine/Debian, Docker | **Feasible with caveats** | AGPL decision required. The userspace kernel is a new execution engine. Docker inside Appine would still sit behind the Containers API if it is ever adopted. |
-| [Podroid](https://github.com/ExTV/Podroid) | GPL-2.0 | No | Alpine VM with Docker, Podman, LXC | **Feasible with caveats** | The license text does not grant "or later", so Podroid code stays GPL-2.0-only and cannot be linked into GPL-3.0 DroidVE. A separate process speaking the Containers API is the compatible shape. The default backend is QEMU. The Astra has no usable KVM. Podroid's UML backend is experimental. |
+| [Appine](https://github.com/mthli/appine) | AGPL-3.0-or-later | No | Rust userspace kernel, Alpine/Debian, Docker | **Feasible with caveats** | Allowed only as a separate optional module. Docker inside Appine stays behind the Containers API. The userspace kernel is not linked into DroidVE. |
+| [Podroid](https://github.com/ExTV/Podroid) | GPL-2.0 | No | Alpine VM with Docker, Podman, LXC | **Feasible with caveats** | GPL-2.0-only, so Podroid runs only as a separate process on the Containers API. The default backend is QEMU. The Astra has no usable KVM. Podroid's UML backend is experimental. The packaged DroidX UML kernel config enables cgroups. |
 | [Oronix](https://github.com/Era-Nova/oronix) | GPL-3.0-only | No | GPU Linux apps, external displays | **Feasible with caveats** | License is compatible with GPL-3.0. `janux`, Wayland and GPU drivers are a large native port and need Adreno testing. |
 | [TAWC](https://github.com/wmww/tawc) | GPL-3.0 as a whole; most original code MIT | No | Wayland compositor, tawcroot | **Feasible with caveats** | Useful later as a display backend for Linux desktops. Not a Store guest by itself. |
 | [Tessera](https://github.com/daryan044/tessera-linux) | GPL-3.0-or-later | Optional | Flatpak/Flathub, Debian apps | **Feasible with caveats** | Flatpak on Android needs Tessera's custom runner because bubblewrap user namespaces are missing. GPU path is Adreno-specific. |
@@ -62,7 +72,7 @@ Proprietary firmware, ROMs, Windows images, HarmonyOS packages, Sailfish images,
 1. Keep the already shipped iDroid modes as the Apple guest set. Do not add visionOS or HomeView until those profiles have Astra evidence.
 2. Add **Ubuntu Base 26.04.1** as an experimental Linux Store shell on the existing runtime. That is the Cortex-related guest DroidVE can host today.
 3. Build the **Containers** area as its own control plane, described below. The first backend is DroidVE's own userspace runner. Podroid, Rosetta, Appine and Linxr plug in later.
-4. After an owner license decision, evaluate AGPL engines (Droidmony, Rosetta, Appine) as optional modules.
+4. Add AGPL engines (Droidmony, Rosetta, Appine) and GPL-2.0-only Podroid only as separate modules behind the IPC boundary.
 5. Port display-oriented Linux projects (Phone Shells, TAWC, Oronix, Tessera) only after a Wayland or X11 session path exists.
 6. Treat WinDroid, FnPocket, Winlator, DroidDeck, EKA2L1 and Mini vMac as later guest or emulator sessions with user-supplied media.
 7. Leave Omdroid, Twoyi and Sailfish out until their license or maintenance status changes.
@@ -98,10 +108,10 @@ The controller talks to one Containers API. The worker selects a backend:
 | --- | --- | --- |
 | `userspace` | First-party runner. Pulls an OCI image, unpacks it, starts the process, records logs, bind-mounts volumes and publishes ports on the worker. | Implementable now. No kernel namespaces. Same-UID trust model as other DroidVE guests. |
 | `docker` / `podman` | Uses a local engine binary when one is already installed on a Linux worker. | Useful on a desktop worker. Not assumed on Android. |
-| `podroid` | Future Alpine guest with Docker, Podman or LXC. | Caveat: GPL-2.0-only, QEMU or experimental UML, no Astra KVM. |
-| `rosetta` | Future Docker Engine + gVisor backend. | Caveat: AGPL-3.0, large Android service architecture. |
-| `linxr` | Future k3s profile on a VM guest. | Caveat: needs a guest kernel, cgroups and a license-clean QEMU image. |
-| `appine` | Future userspace-kernel container host. | Caveat: AGPL-3.0-or-later. |
+| `podroid` | Separate GPL-2.0-only process. Docker, Podman or LXC inside its guest. | Adapter detects a module socket or binary. QEMU needs KVM, which the Astra lacks. UML is the Astra candidate and needs device testing. |
+| `rosetta` | Separate AGPL-3.0 process. Docker Engine and gVisor. | Adapter detects a module socket. The Rosetta engine is not packaged. Astra testing required. |
+| `linxr` | Separate process. k3s on a cgroup-capable guest kernel. | The DroidX UML config enables `CONFIG_CGROUPS`, `CONFIG_MEMCG` and cpusets. The adapter stays behind detection until that guest and k3s are present. |
+| `appine` | Separate AGPL module. | Optional module, not a linked library. |
 
 Unavailable backends stay registered and report why they cannot run. The UI lists them so a later module can appear without changing the API.
 
@@ -132,11 +142,17 @@ The Containers control plane, userspace backend, optional local Docker/Podman ba
 
 ## Owner decisions
 
-* Whether any AGPL engine may be combined, which would move the distributed work to AGPL-3.0.
-* Whether GPL-2.0-only engines such as Podroid may run as separate programs beside DroidVE.
+Recorded on 2 January 2027:
+
+* DroidVE stays GPL-3.0.
+* AGPL engines run only as separate modules with their own source offer and network-source handling.
+* GPL-2.0-only Podroid runs only as a separate process.
+
+Still open:
+
 * Whether Sailfish can be reconsidered after a license appears.
 * Whether software-emulated QEMU guests from Vectras are acceptable when KVM is missing. Current product direction says no for the ISO workflow.
-* Whether Windows 10 Mobile, HarmonyOS, fnOS, Symbian and classic Mac sessions are in scope once user-import flows exist.
+* Whether Windows 10 Mobile, HarmonyOS, fnOS, Symbian and classic Mac sessions should ship once user-import flows exist.
 
 ## Device testing still required
 
