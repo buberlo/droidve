@@ -13,7 +13,10 @@ runtime:
   base: debian-13
 image:
   url: "controller:///api/v1/images/gitea-debian13-{arch}.tar.gz"
-  sha256: ""
+  local: "gitea-debian13-{arch}.tar.gz"
+  download: "https://github.com/buberlo/droidve/releases/download/v0.1.1-mvp/gitea-debian13-{arch}.tar.gz"
+  sha256: "f11e73f4f871d16c60819c1b0fe2f56fa99e3d9d9714d7019b5d3b1ee966edd3"
+  size: 117652487
 start:
   command: ["/opt/gitea/start-gitea.sh"]
   workdir: "/var/lib/gitea"

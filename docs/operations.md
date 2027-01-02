@@ -110,6 +110,7 @@ If the recovery point fails, free space or reconnect the destination and select 
 | The Mac cannot open the dashboard | Verify that the tablet is the controller, check the current Wi-Fi address and port, then check whether the LAN isolates clients. Copy the address again after a network change. |
 | The browser certificate changed | Stop before entering credentials. Check the fingerprint on the tablet. A new LAN address can trigger certificate reissue. |
 | Debian installation fails on an empty controller | Check the exact ARM64 filename and checksum in Image Store. Confirm the build bundled the base or the controller has a provisioned appliance directory. An HTTP 400 alone does not identify the cause. |
+| Gitea or llama.cpp fails on a fresh controller | Keep the device online and retry. The controller downloads the pinned release archive and verifies it against the signed image store. An offline or checksum error names the archive. Do not copy an unverified tarball into the appliance directory. |
 | An installation looks stuck | Inspect the reported layer, bytes and task error. Allow time for retries. Before repeating, check for an existing guest and sufficient temporary disk space. |
 | Service opens from Android only | Use its displayed controller URL on the Mac. Check the worker, the application login, proxy TLS, LAN scope and port conflicts. |
 | A restored guest will not start | Check the restored name, ports, dependency IDs and attached storage. Keep the source stopped while testing duplicate identities. |

@@ -627,8 +627,21 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 	if _, ok := protocol.ServicePackages[spec.Appliance]; ok {
 		installTimeout = time.Hour
 	}
+	if filename, ok := controllerImageFilename(spec.RootfsSource); ok {
+		if _, _, present := s.locateImage(filename); !present {
+			if _, err := s.lookupImageDownload(filename); err == nil {
+				installTimeout = 30 * time.Minute
+			}
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), installTimeout)
 	defer cancel()
+
+	if err := s.ensureRootfsImage(ctx, spec.RootfsSource); err != nil {
+		s.store.FinishTask(task.ID, "error", err.Error())
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	var inst protocol.InstanceInfo
 	if err := s.hub.Call(ctx, node.ID, method, spec, &inst); err != nil {

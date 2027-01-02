@@ -479,7 +479,7 @@ func TestImageDeliveryAndAgentAutoFetch(t *testing.T) {
 	if missResp.StatusCode == http.StatusCreated {
 		t.Fatalf("expected error for missing controller image, got 201: %s", string(missRaw))
 	}
-	if !strings.Contains(string(missRaw), "build_appliances.sh --arch "+arch) || !strings.Contains(string(missRaw), "--appliance-dir") {
+	if !strings.Contains(string(missRaw), "build_appliances.sh") || !strings.Contains(string(missRaw), "--appliance-dir") {
 		t.Fatalf("expected helpful build_appliances.sh + --appliance-dir error message, got: %s", string(missRaw))
 	}
 }

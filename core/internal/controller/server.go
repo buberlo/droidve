@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/tls"
 	"fmt"
 	"io/fs"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/buberlo/droidve/internal/crypto"
 	"github.com/buberlo/droidve/internal/discovery"
+	"github.com/buberlo/droidve/internal/imagestore"
 	"github.com/buberlo/droidve/internal/protocol"
 	"github.com/buberlo/droidve/internal/store"
 	"github.com/buberlo/droidve/internal/webui"
@@ -40,21 +42,27 @@ type Config struct {
 
 // Server is the DroidVE central control plane + embedded Proxmox-style Web UI.
 type Server struct {
-	dashboardMu   sync.Mutex
-	access        accessSession
-	cfg           Config
-	store         *store.Store
-	hub           *Hub
-	tunnels       *PortTunnelManager
-	applianceDir  string
-	fallbackDir   string
-	imageHashes   *imageHashCache
-	tlsInfo       *crypto.ClusterTLS
-	caFingerprint string
-	version       string
-	handler       http.Handler
-	httpServer    *http.Server
-	discovery     *discovery.Responder
+	dashboardMu      sync.Mutex
+	access           accessSession
+	cfg              Config
+	store            *store.Store
+	hub              *Hub
+	tunnels          *PortTunnelManager
+	applianceDir     string
+	fallbackDir      string
+	imageHashes      *imageHashCache
+	imageFetches     map[string]*imageFetchState
+	imageFetchMu     sync.Mutex
+	imageClient      *http.Client
+	imageTrust       []imagestore.Image
+	imagePub         ed25519.PublicKey
+	imageURLOverride func(filename, original string) string
+	tlsInfo          *crypto.ClusterTLS
+	caFingerprint    string
+	version          string
+	handler          http.Handler
+	httpServer       *http.Server
+	discovery        *discovery.Responder
 }
 
 // New initializes the controller state store, TLS certs (when HTTPS), hub, and HTTP routes.
@@ -144,6 +152,8 @@ func New(cfg Config) (*Server, error) {
 		applianceDir:  applianceDir,
 		fallbackDir:   fallbackDir,
 		imageHashes:   newImageHashCache(),
+		imageFetches:  make(map[string]*imageFetchState),
+		imageClient:   newImageDownloadClient(),
 		tlsInfo:       tlsInfo,
 		caFingerprint: fp,
 		version:       cfg.Version,
@@ -313,6 +323,7 @@ func (s *Server) buildRouter() http.Handler {
 	mux.Handle("DELETE /api/v1/nodes/{node}", auth(http.HandlerFunc(s.handleDeleteNode)))
 	mux.Handle("GET /api/v1/appliances", auth(http.HandlerFunc(s.handleListAppliances)))
 	mux.Handle("GET /api/v1/images", s.requireAuthOrAgent(http.HandlerFunc(s.handleListImages)))
+	mux.Handle("GET /api/v1/image-downloads", auth(http.HandlerFunc(s.handleImageDownloads)))
 	mux.Handle("GET /api/v1/images/{filename}", s.requireAuthOrAgent(http.HandlerFunc(s.handleDownloadImage)))
 	mux.Handle("HEAD /api/v1/images/{filename}", s.requireAuthOrAgent(http.HandlerFunc(s.handleDownloadImage)))
 	mux.Handle("GET /api/v1/tasks", auth(http.HandlerFunc(s.handleListTasks)))

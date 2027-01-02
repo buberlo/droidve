@@ -30,7 +30,7 @@ These templates share Android's kernel. For a graphical guest with a separate Li
 | Gitea | Passed | Open | A repository accepted a push. The restored Git HEAD matched and SQLite passed its integrity check. |
 | code-server | Passed | Pass | Chrome edited and saved a file. Fresh authenticated editor sessions reopened it after restart and recovery. |
 
-For a new Gitea deployment, set a unique 16–128 byte administrator password and sign in as `server-admin`. New installations disable public registration. Existing installations retain their previous policy. Keep raw LAN forwarding off.
+For a new Gitea deployment, set a unique 16–128 byte administrator password and sign in as `server-admin`. New installations disable public registration. Existing installations retain their previous policy. Keep raw LAN forwarding off. On a fresh controller the Gitea image is downloaded from the pinned release and checked against the signed image store before the guest is created.
 
 ## Smart home
 
@@ -84,7 +84,7 @@ For Immich, preserve PostgreSQL and Redis alongside the front end and photo file
 | llama.cpp | Passed | Open | A local GGUF model generated text, served a client and responded again on a restored port. |
 | Open WebUI | Passed | Open | Two replies came from a local model. The original login worked after recovery. |
 
-Start the model first. When multiple model servers are available, select the intended instance explicitly. After a restore, check the linked service and its new port before starting the front end.
+Start the model first. When multiple model servers are available, select the intended instance explicitly. After a restore, check the linked service and its new port before starting the front end. On a fresh controller the llama.cpp image is downloaded from the pinned release and checked against the signed image store before the guest is created.
 
 ## Security
 

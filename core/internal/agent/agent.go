@@ -817,7 +817,7 @@ func (a *Agent) closeAllConsoles() {
 
 func (a *Agent) errImageNotFound(filename, arch string) error {
 	return fmt.Errorf(
-		"appliance image %q not found on controller (HTTP 404); build it with ./scripts/build_appliances.sh --arch %s and place the tarball in the controller's --appliance-dir",
+		"appliance image %q is not available on the controller (HTTP 404). If this is a catalogue image, retry after the controller finishes downloading it. Custom images can be built with ./scripts/build_appliances.sh --arch %s and placed in the controller's --appliance-dir",
 		filename, arch,
 	)
 }
@@ -870,7 +870,7 @@ func (a *Agent) fetchImage(ctx context.Context, rawURL, expectedSHA256, arch str
 
 	// Controller credentials and the cluster CA apply only to controller://.
 	// Distribution archives use system trust and an independently pinned digest.
-	transport := &http.Transport{ResponseHeaderTimeout: 30 * time.Second}
+	transport := &http.Transport{ResponseHeaderTimeout: 15 * time.Minute}
 	if isController {
 		transport.TLSClientConfig = a.tlsConfig()
 	} else if parsed.Scheme == "https" && expectedSHA256 == "" {

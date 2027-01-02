@@ -21,7 +21,7 @@ Sign in as `admin` with the generated password from **Host → Node settings →
 
 ## First service
 
-Open the Store, review the app's test result and requirements, then install it on the local node. Wait for the service to become ready and open it from the dashboard. Use **Manage** for service controls. Apps may have their own accounts. Check both the service and its saved data after a restart.
+Open the Store, review the app's test result and requirements, then install it on the local node. If Gitea or llama.cpp is missing its image, the controller downloads the pinned archive and shows progress before the guest is created. Wait for the service to become ready and open it from the dashboard. Use **Manage** for service controls. Apps may have their own accounts. Check both the service and its saved data after a restart. Keep the device online for that first download.
 
 Keep dashboard and service ports off the public internet. See [Remote access](remote-access.md) for connectivity options and [Current test results](v1-current.md) for device limitations.
 

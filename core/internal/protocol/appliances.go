@@ -45,10 +45,25 @@ type ApplianceRuntime struct {
 }
 
 type ApplianceImage struct {
-	URL    string `json:"url" yaml:"url"`
-	SHA256 string `json:"sha256,omitempty" yaml:"sha256,omitempty"`
-	Local  string `json:"local,omitempty" yaml:"local,omitempty"`
+	URL      string `json:"url" yaml:"url"`
+	SHA256   string `json:"sha256,omitempty" yaml:"sha256,omitempty"`
+	Local    string `json:"local,omitempty" yaml:"local,omitempty"`
+	Download string `json:"download,omitempty" yaml:"download,omitempty"`
+	Size     int64  `json:"size,omitempty" yaml:"size,omitempty"`
 }
+
+// Pinned ARM64 service archives published with DroidVE v0.1.1-mvp. The signed
+// image store carries the same SHA-256 values. Later releases may republish
+// identical files; the controller still verifies the digest before use.
+const (
+	DebianMinimalARM64SHA256 = "d3d136bf4fe67aaa33d876c751dc1f56a062c555031970a1c222db76db19c1b2"
+	GiteaARM64SHA256         = "f11e73f4f871d16c60819c1b0fe2f56fa99e3d9d9714d7019b5d3b1ee966edd3"
+	LlamaCppARM64SHA256      = "f15ede81df115bab212db4899a4d246346cd85babf6f558b718aa3054b5d067c"
+	DebianMinimalARM64Size   = 32416061
+	GiteaARM64Size           = 117652487
+	LlamaCppARM64Size        = 150001614
+	ApplianceReleaseBase     = "https://github.com/buberlo/droidve/releases/download/v0.1.1-mvp/"
+)
 
 type ApplianceStart struct {
 	Command []string          `json:"command" yaml:"command"`
@@ -151,8 +166,11 @@ func BuiltinAppliances() []ApplianceManifest {
 			},
 			Fakeroot: BoolPtr(false),
 			Image: ApplianceImage{
-				URL:   "controller:///api/v1/images/gitea-debian13-{arch}.tar.gz",
-				Local: "gitea-debian13-{arch}.tar.gz",
+				URL:      "controller:///api/v1/images/gitea-debian13-{arch}.tar.gz",
+				Local:    "gitea-debian13-{arch}.tar.gz",
+				Download: ApplianceReleaseBase + "gitea-debian13-{arch}.tar.gz",
+				SHA256:   GiteaARM64SHA256,
+				Size:     GiteaARM64Size,
 			},
 			Start: ApplianceStart{
 				Command: []string{"/opt/gitea/start-gitea.sh"},
@@ -202,8 +220,11 @@ func BuiltinAppliances() []ApplianceManifest {
 				Base:    "debian-13",
 			},
 			Image: ApplianceImage{
-				URL:   "controller:///api/v1/images/llama-cpp-debian13-{arch}.tar.gz",
-				Local: "llama-cpp-debian13-{arch}.tar.gz",
+				URL:      "controller:///api/v1/images/llama-cpp-debian13-{arch}.tar.gz",
+				Local:    "llama-cpp-debian13-{arch}.tar.gz",
+				Download: ApplianceReleaseBase + "llama-cpp-debian13-{arch}.tar.gz",
+				SHA256:   LlamaCppARM64SHA256,
+				Size:     LlamaCppARM64Size,
 			},
 			Start: ApplianceStart{
 				Command: []string{"/opt/llama.cpp/start-llama.sh"},
@@ -250,8 +271,11 @@ func BuiltinAppliances() []ApplianceManifest {
 				Base:    "debian-13",
 			},
 			Image: ApplianceImage{
-				URL:   "controller:///api/v1/images/debian13-minimal-{arch}.tar.gz",
-				Local: "debian13-minimal-{arch}.tar.gz",
+				URL:      "controller:///api/v1/images/debian13-minimal-{arch}.tar.gz",
+				Local:    "debian13-minimal-{arch}.tar.gz",
+				Download: ApplianceReleaseBase + "debian13-minimal-{arch}.tar.gz",
+				SHA256:   DebianMinimalARM64SHA256,
+				Size:     DebianMinimalARM64Size,
 			},
 			Start: ApplianceStart{
 				Command: []string{"/bin/bash", "-l"},

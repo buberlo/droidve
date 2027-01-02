@@ -12,7 +12,10 @@ runtime:
   base: debian-13
 image:
   url: "controller:///api/v1/images/llama-cpp-debian13-{arch}.tar.gz"
-  sha256: ""
+  local: "llama-cpp-debian13-{arch}.tar.gz"
+  download: "https://github.com/buberlo/droidve/releases/download/v0.1.1-mvp/llama-cpp-debian13-{arch}.tar.gz"
+  sha256: "f15ede81df115bab212db4899a4d246346cd85babf6f558b718aa3054b5d067c"
+  size: 150001614
 start:
   command: ["/opt/llama.cpp/start-llama.sh"]
   workdir: "/opt/llama.cpp"

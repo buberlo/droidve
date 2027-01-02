@@ -7,6 +7,7 @@
     nodes: [],
     appliances: [],
     tasks: [],
+    imageDownloads: [],
     selected: { type: 'datacenter', nodeId: null, guestId: null },
     guestTab: 'summary',
     snapshots: [],
@@ -303,13 +304,15 @@
   async function refreshAll(render = true) {
     if (!state.authenticated) return;
     try {
-      const [clusterRes, appsRes, tasksRes, vmRes, savedLayout] = await Promise.all([
+      const [clusterRes, appsRes, tasksRes, vmRes, savedLayout, downloadRes] = await Promise.all([
         api('GET', '/api/v1/cluster/resources'),
         api('GET', '/api/v1/appliances'),
         api('GET', '/api/v1/tasks?limit=50'),
         api('GET', '/api/v1/vms/').catch(()=>({machines:{}})),
         api('GET',layoutPath),
+        api('GET', '/api/v1/image-downloads').catch(()=>({downloads:[]})),
       ]);
+      state.imageDownloads = downloadRes.downloads || [];
       if(savedLayout.revision>=layout.revision)layout=savedLayout;
       state.cluster = clusterRes;
       state.nodes = clusterRes.nodes || [];
@@ -743,14 +746,22 @@ PersistentKeepalive = 25</pre></details>
     const active=state.nodes.flatMap(node=>node.online?(node.instances||[])
       .filter(g=>g.status==='CREATING'&&g.installation)
       .map(g=>({node,g})):[]);
+    const downloads=(state.imageDownloads||[]).filter(d=>d.stage==='downloading'||d.stage==='verifying'||d.error);
     for(const id of ['store-progress','cg-progress']){
       const box=$(id);
       if(!box)continue;
       const items=id==='store-progress'?active:active.filter(({node,g})=>
         pendingInstall?.nodeId===node.id&&(pendingInstall.name===g.name||
           (pendingInstall.photoStack&&['postgresql','redis'].includes(g.appliance)&&g.name===pendingInstall.name+'-'+g.appliance)));
-      box.hidden=!items.length;
-      box.innerHTML=items.map(({node,g})=>{
+      const downloadHTML=downloads.map(d=>{
+        const label=d.error?d.error:(d.stage==='verifying'?'Verifying '+d.filename:'Downloading '+d.filename);
+        const size=Number(d.size)||0, received=Number(d.received)||0;
+        return `<div class="install-progress"><strong>${esc(pendingInstall?.name||d.filename)}</strong>
+          <span>${esc(label)}${size?` · ${formatBytes(received)} / ${formatBytes(size)}`:''}</span>
+          <progress aria-label="${esc(label)}" max="${size||1}" ${d.stage==='verifying'||d.error?'':`value="${received}"`}></progress></div>`;
+      }).join('');
+      box.hidden=!items.length && !downloadHTML;
+      box.innerHTML=downloadHTML+items.map(({node,g})=>{
         const p=g.installation;
         if(p.stage){
           return `<div class="install-progress"><strong>${esc(g.name)} · ${esc(node.name)}</strong>
