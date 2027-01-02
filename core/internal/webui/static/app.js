@@ -447,6 +447,7 @@
       $('resource-tree').innerHTML=`<div class="tree-row flat-guest ${state.selected.type==='datacenter'?'active':''}"><button class="tree-item" data-select="datacenter">${icon('chart')}Overview</button></div>
         <div class="tree-row flat-guest ${state.selected.type==='node'?'active':''}"><button class="tree-item" data-select="node" data-node="${esc(node.id)}">${icon('node')}${esc(node.name)}</button></div>
         <div class="tree-row flat-guest ${state.selected.type==='store'?'active':''}"><button class="tree-item" data-select="store">${icon('box')}App Store</button></div>
+        <div class="tree-row flat-guest ${state.selected.type==='containers'?'active':''}"><button class="tree-item" data-select="containers">${icon('box')}Containers</button></div>
         ${section('Favorites',pinned,true)}${section('Applications',entries.filter(e=>!e[1]))}${section('Native sessions',entries.filter(([g,l])=>l&&g.native))}${section('Virtual machines',entries.filter(([g,l])=>l&&!g.native))}`;
       $('resource-tree').querySelectorAll('details').forEach(el=>el.ontoggle=()=>{
         if(el.isConnected&&!q)el.open?folded.delete(el.dataset.group):folded.add(el.dataset.group);
@@ -473,6 +474,7 @@
       if(!attached&&locals.length)html+='<div class="tree-row tree-node"><strong>Controller</strong></div>'+localRows(locals.filter(g=>!q||matches(g)));
     }
     html+=`<div class="tree-row flat-guest ${state.selected.type==='store'?'active':''}"><button class="tree-item" data-select="store">${icon('box')}App Store</button></div>`;
+    html+=`<div class="tree-row flat-guest ${state.selected.type==='containers'?'active':''}"><button class="tree-item" data-select="containers">${icon('box')}Containers</button></div>`;
     $('resource-tree').innerHTML = html;
   }
 
@@ -790,6 +792,11 @@ PersistentKeepalive = 25</pre></details>
   }
 
   function renderMain() {
+    if(state.selected.type==='containers'){
+      window.dveState=state;
+      if(window.dveRenderContainers)window.dveRenderContainers();
+      return;
+    }
     if(state.selected.type==='store'){
       const apps=state.appliances.filter(a=>a.runtime.adapter==='linux-pocketlinux');
       const cards=apps.map(a=>{

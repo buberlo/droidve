@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Hardware findings](vm-testing.md#hardware-acceleration-on-the-tested-astra) · [Image Store](image-store.md)
 
-Choose the workload first. A desktop that resembles a full operating system can run through a compatibility runtime. A separate Linux kernel can run as an Android process. Neither result proves that a hardware hypervisor is available.
+Choose the workload first. A desktop that resembles a full operating system can run through a compatibility runtime. A separate Linux kernel can run as an Android process. Neither result proves that a hardware hypervisor is available. Containers are a separate inventory area; see [Containers](containers.md).
 
 ## Linux services
 

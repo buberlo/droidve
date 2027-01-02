@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/buberlo/droidve/internal/containers"
 	"github.com/buberlo/droidve/internal/discovery"
 	"github.com/buberlo/droidve/internal/protocol"
 	"github.com/buberlo/droidve/internal/runtime"
@@ -51,8 +52,9 @@ type Config struct {
 // an outbound WebSocket control connection to the central controller.
 type Agent struct {
 	cfg       Config
-	adapter   *runtime.PocketLinuxAdapter
-	lifecycle sync.Mutex
+	adapter    *runtime.PocketLinuxAdapter
+	containers *containers.Manager
+	lifecycle  sync.Mutex
 
 	statePath string
 	stateMu   sync.RWMutex
@@ -114,6 +116,11 @@ func New(cfg Config) (*Agent, error) {
 		return nil, fmt.Errorf("init runtime adapter: %w", err)
 	}
 	a.adapter = adapter
+	mgr, err := containers.Open(cfg.DataDir)
+	if err != nil {
+		return nil, fmt.Errorf("init container manager: %w", err)
+	}
+	a.containers = mgr
 	if err := a.loadState(); err != nil {
 		return nil, err
 	}
@@ -719,6 +726,68 @@ func (a *Agent) dispatchRPC(ctx context.Context, method string, params json.RawM
 			return nil, err
 		}
 		return a.handleHTTPProxy(ctx, p)
+
+	case "containers_backends":
+		return a.containers.Backends(), nil
+	case "containers_images":
+		var p struct {
+			Backend string `json:"backend"`
+		}
+		_ = json.Unmarshal(params, &p)
+		return a.containers.Images(p.Backend)
+	case "containers_pull":
+		var p containers.PullRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return a.containers.Pull(ctx, p)
+	case "containers_list":
+		return a.containers.List()
+	case "containers_run":
+		var p containers.RunRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return a.containers.Run(ctx, p)
+	case "containers_start":
+		var p containers.IDRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return a.containers.Start(ctx, p.ID)
+	case "containers_stop":
+		var p containers.IDRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return a.containers.Stop(ctx, p.ID)
+	case "containers_remove":
+		var p containers.IDRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, a.containers.Remove(ctx, p.ID)
+	case "containers_logs":
+		var p containers.LogsRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		logs, err := a.containers.Logs(p.ID, p.Tail)
+		return map[string]string{"logs": logs}, err
+	case "containers_volumes":
+		return a.containers.Volumes()
+	case "containers_volume_create":
+		var p containers.VolumeRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return a.containers.CreateVolume(p.Name)
+	case "containers_compose":
+		var p containers.ComposeRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return a.containers.Compose(ctx, p)
 
 	default:
 		return nil, fmt.Errorf("unknown rpc method: %s", method)
