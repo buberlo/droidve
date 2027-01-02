@@ -118,6 +118,15 @@ func ResolveImageURL(rawURL, arch string) string {
 	return strings.ReplaceAll(rawURL, "{arch}", NormalizeArch(arch))
 }
 
+func desktopGuest(id, name, description string) ApplianceManifest {
+	a := linuxShell(id, name, "experimental", "controller:///api/v1/images/debian13-minimal-{arch}.tar.gz", ServiceBaseSHA)
+	a.Metadata.Category = "Desktop"
+	a.Metadata.Description = description
+	a.Runtime.Base = "debian-13"
+	a.Requirements.Headless = false
+	return a
+}
+
 // BuiltinAppliances returns the default catalog shipped inside the controller binary.
 func linuxShell(id, name, version, url, digest string) ApplianceManifest {
 	return ApplianceManifest{APIVersion: "droidve/v1", Kind: "Appliance",
@@ -132,6 +141,9 @@ func BuiltinAppliances() []ApplianceManifest {
 	return []ApplianceManifest{
 		linuxShell("alpine", "Alpine Linux", "3.25.1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz", "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964"),
 		linuxShell("ubuntu", "Ubuntu Base", "24.04.5", "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz", "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2"),
+		desktopGuest("debian-phosh", "Debian Phosh", "Experimental Phosh shell on Debian. Needs the Wayland session path."),
+		desktopGuest("debian-plasma-mobile", "Debian Plasma Mobile", "Experimental Plasma Mobile shell on Debian. Needs the Wayland session path."),
+		desktopGuest("debian-flatpak", "Debian Flatpak", "Experimental Debian guest for Flatpak apps. Needs the Wayland session path. Flathub apps are installed by the user."),
 		DroidX(),
 		{
 			APIVersion: "droidve/v1",

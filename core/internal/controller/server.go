@@ -299,6 +299,7 @@ func (s *Server) buildRouter() http.Handler {
 	// Authenticated REST API routes
 	auth := s.requireAuth
 	mux.Handle("/api/v1/vms/", auth(newVMHost(s.cfg.DataDir)))
+	mux.Handle("GET /api/v1/sessions", auth(http.HandlerFunc(s.handleDesktopSessions)))
 	mux.Handle("GET /api/v1/auth/tokens", auth(http.HandlerFunc(s.handleListTokens)))
 	mux.Handle("DELETE /api/v1/auth/tokens/{id}", auth(http.HandlerFunc(s.handleRevokeToken)))
 	mux.Handle("POST /api/v1/auth/tokens", auth(http.HandlerFunc(s.handleCreateToken)))
