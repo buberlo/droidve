@@ -1,16 +1,22 @@
-# DroidVE · v0.9.11-dev
+# DroidVE · v0.9.11-rc.1
 
-DroidVE turns an ARM64 Android device into a home server. The tablet can run the controller, the worker and the applications together. Open the same dashboard on Android or in a browser on your Mac. Once the tablet is set up, the Mac can disconnect and the services keep running while Android allows the worker to run.
+DroidVE turns an ARM64 Android device into a home server. The tablet can run the controller, the worker and the applications together. Open the same dashboard on Android or in a desktop browser on Linux, Windows or macOS. Once the tablet is set up, the computer can disconnect and the services keep running while Android allows the worker to run.
 
-**Development preview.** The current Android manifest identifies the main app as `de.droidve.app`, version code 9. The 1.0 release is on hold. The separate `1.0.0-rc.2` rehearsal package uses disposable signing and test data. Do not install it as an upgrade to an existing server.
+**Development preview.** The latest published Android package is [v0.9.11-rc.1](https://github.com/buberlo/droidve/releases/tag/v0.9.11-rc.1): `de.droidve.app`, version `0.9.11-rc.1`, version code 10. Download `DroidVE.apk` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/buberlo/droidve/releases). That exact APK has been checked locally for package identity, signing, alignment and packaged components. It has not yet been installed on the reference REDMAGIC Astra. The 1.0 release is on hold. The separate `1.0.0-rc.2` rehearsal package uses disposable signing and test data. Do not install it as an upgrade to an existing server.
 
-[Install and connect](docs/install.md) · [Operate the server](docs/operations.md) · [All applications](docs/catalogue.md) · [Backup and migration](docs/server-recovery.md) · [Remote access](docs/remote-access.md) · [Documentation index](docs/README.md)
+The source tree still identifies unreleased development builds as `0.9.11-dev` (version code 9) unless a release build overrides the version. Historical Store and Astra notes in `docs/` describe earlier development packages.
+
+[Install and connect](docs/install.md) · [Operate the server](docs/operations.md) · [All applications](docs/catalogue.md) · [Backup and migration](docs/server-recovery.md) · [Remote access](docs/remote-access.md) · [Corresponding source](docs/corresponding-source.md) · [Documentation index](docs/README.md)
+
+![DroidVE v0.9.11 web dashboard with sample guests on a local controller](docs/webui-screenshot.png)
+
+The screenshot is a local Linux controller and worker with sample guests. It is not a capture from the REDMAGIC Astra. The address in the image is a placeholder.
 
 ## Start with one device
 
-1. Use a trusted combined APK and a trusted Wi-Fi network. The manifest minimum is Android 8 (API 26). The ARM64 runtime build targets API 29, so the manifest alone does not establish compatibility with older devices. The reference device is a REDMAGIC Astra NP05J running Android 16. Individual engines have additional requirements.
+1. Download `DroidVE.apk` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/buberlo/droidve/releases/tag/v0.9.11-rc.1), verify the checksum, and use a trusted Wi-Fi network. On Linux, `sha256sum -c SHA256SUMS.txt`. On macOS, `shasum -a 256 -c SHA256SUMS.txt`. On Windows, `Get-FileHash .\DroidVE.apk -Algorithm SHA256`. The published APK SHA-256 is `fa3c0837c8f49daf124b2a69b4b1832f98e538b75559d7a99e37fcc868756039`. The manifest minimum is Android 8 (API 26). The ARM64 runtime build targets API 29, so the manifest alone does not establish compatibility with older devices. The reference device is a REDMAGIC Astra NP05J running Android 16. Individual engines have additional requirements.
 2. Select **Start server**. Review the device name, available storage, notifications, battery policy and boot settings. **Join a server** is for a worker managed by an existing controller.
-3. On Android, open **Overview**. Use **Copy URL** for the current address. On the Mac, open that HTTPS address, usually `https://<tablet-ip>:8443`. Verify the certificate fingerprint on the tablet before entering the generated administrator password.
+3. On Android, open **Overview**. Use **Copy URL** for the current address. On a computer, open that HTTPS address in a desktop browser, usually `https://<tablet-ip>:8443`. Verify the certificate fingerprint on the tablet before entering the generated administrator password.
 4. Open **App Store**, select a service and read its test details. For a first check, install Alpine, open its console and follow the [persistence test](docs/operations.md#prove-that-data-survives).
 5. Create an encrypted backup outside the device. Restore a separate copy and read a known file before relying on the server.
 
@@ -62,10 +68,10 @@ The controller manages pairing, state, tasks and image delivery. The worker star
 
 Set `DROIDVE_SERVICE_BASE` to the absolute path of the pinned `debian13-minimal-arm64.tar.gz` before running `scripts/build_apk.sh`. The build verifies the archive against the expected SHA-256. On first local controller startup DroidVE checks the bundled copy and installs it only if the controller has no file with that name. Existing controller images are preserved. Omitting the variable leaves image provisioning to the controller operator. Other service packages and model files may still require network access.
 
-## Alternative setup with a Mac controller
+## Alternative setup with a desktop controller
 
 ### Step 1: Prepare Appliance Tarballs on the Controller Host
-Download the pre-built ARM64 appliance tarballs from the [GitHub Releases](https://github.com/buberlo/droidve/releases) page, **or** build them directly from official upstreams (Debian 13, Gitea, llama.cpp, Hugging Face) on Linux:
+The current preview release publishes the APK and checksums. Older MVP releases also published appliance tarballs. Build the ARM64 appliance archives from official upstreams (Debian 13, Gitea, llama.cpp, Hugging Face) on Linux:
 
 ```bash
 # Build ARM64 appliances (gitea, llama-cpp, debian-shell)
@@ -74,9 +80,23 @@ Download the pre-built ARM64 appliance tarballs from the [GitHub Releases](https
 
 Place the resulting `gitea-debian13-arm64.tar.gz`, `llama-cpp-debian13-arm64.tar.gz`, and `debian13-minimal-arm64.tar.gz` files in your controller's `--appliance-dir` (default: `<data-dir>/appliances` or `./appliances`).
 
-### Step 2 — Start the controller on Apple Silicon
+### Step 2 — Start the controller on Linux or Apple Silicon
 
-Run this from the repository root after building the controller. Adjust the binary path if you changed the output directory. Keep the controller data directory outside any shared or version-controlled folder.
+Run this from the repository root after building the controller. Adjust the binary path if you changed the output directory. Keep the controller data directory outside any shared or version-controlled folder. The project builds Linux amd64, Linux arm64 and Darwin arm64 controller binaries. A Windows controller binary is not part of this build.
+
+Linux:
+
+```bash
+./.droidve-work/out/droidve-linux-amd64 controller \
+  --listen :8443 \
+  --data-dir "$HOME/.local/share/droidve/controller" \
+  --appliance-dir ./appliances \
+  --proxy-tls \
+  --proxy-port-start 20000 \
+  --proxy-port-end 20999
+```
+
+Apple Silicon macOS:
 
 ```bash
 ./.droidve-work/out/droidve-darwin-arm64 controller \
@@ -89,7 +109,7 @@ Run this from the repository root after building the controller. Adjust the bina
 ```
 
 - On first launch, the controller prints the generated `admin` password (or provide `DROIDVE_ADMIN_PASSWORD` through a private environment).
-- Open `https://<your-mac-lan-ip>:8443` in Safari/Chrome and verify the certificate against the controller’s cluster CA.
+- Open `https://<controller-lan-ip>:8443` in a desktop browser and verify the certificate against the controller’s cluster CA.
 - Choose **Host → Add node** to display the **6-digit pairing code**, **QR code**, and `droidve://join?...` URI.
 
 ### Step 3: Sideload & Join Your Android Phone / Tablet
@@ -100,7 +120,7 @@ Run this from the repository root after building the controller. Adjust the bina
    - Tap **Disable Battery Optimization** (helps reduce background interruptions).
    - For 24/7 operation, keep the device plugged in and enable **Bypass Charging** or **Battery Protect (80% cap)** if supported.
 3. Select **Join a server**:
-   - Tap your Mac controller auto-discovered on LAN (UDP `:48443`), or paste the `droidve://join?...` URI / enter the Mac IP + 6-digit pairing code.
+   - Tap the desktop controller auto-discovered on LAN (UDP `:48443`), or paste the `droidve://join?...` URI / enter the controller IP + 6-digit pairing code.
    - Tap **Join Cluster & Start Node**.
 
 ### Step 4: Deploy an application
@@ -167,10 +187,13 @@ apksigner verify --verbose .droidve-work/out/DroidVE.apk
 
 ## License & Attribution
 
-DroidVE is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+DroidVE is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Corresponding source for packaged GPL and EUPL binaries is listed in [docs/corresponding-source.md](docs/corresponding-source.md).
 
 - **Runtime & extractor**: Adapted from [GHDD02/PocketLinux](https://github.com/GHDD02/PocketLinux) (GPL-3.0), which is based on [everettjf/PocketNT](https://github.com/everettjf/PocketNT) v0.2.5 (GPL-3.0). In accordance with PocketNT additional terms, DroidVE is an independent distribution with its own name and identity.
 - **Zstandard decoder**: `runtime/setup/third_party` includes [facebook/zstd](https://github.com/facebook/zstd) v1.5.7 under the **BSD-3-Clause** license option.
+- **User-Mode Linux kernel**: The combined APK ships a GPLv2 UML kernel and stub from DroidX. Complete corresponding source is [linux-um-arm64 at `32e5e10b81d8882bdaf77b71e4106a941840c750`](https://github.com/zalexdev/linux-um-arm64/tree/32e5e10b81d8882bdaf77b71e4106a941840c750) plus the patches, configuration and build script in [`third_party/droidx-uml-kernel/`](third_party/droidx-uml-kernel/).
+- **Pi-hole FTL**: The worker embeds a patched FTL v6.9.1 executable under EUPL-1.2. Corresponding source is the [FTL v6.9.1 archive](https://github.com/pi-hole/FTL/tree/v6.9.1) plus [`core/internal/runtime/pihole/`](core/internal/runtime/pihole/).
+- **Optional VM runtime**: QEMU 11.1.4 and elfutils 0.197 corresponding source is the upstream archive plus the Termux patches recorded in [`scripts/vm-sources.json`](scripts/vm-sources.json).
 - **Appliances**: Appliance definitions reference upstream projects such as Debian (DFSG), Gitea (MIT), and llama.cpp (MIT), packaged separately via `scripts/build_appliances.sh`.
 
 See the [experimental DroidX ARM64 guest guide](docs/droidx.md) for installation, console access and limitations.

@@ -8,9 +8,9 @@ This guide follows the development source at the January 2027 checkpoint. An old
 
 | Situation | Action | Where the data lives |
 | --- | --- | --- |
-| One Android home server | Choose **Start server** | Controller state and local guest files are on this Android device. The Mac is a client. |
+| One Android home server | Choose **Start server** | Controller state and local guest files are on this Android device. A desktop browser is a client. |
 | More capacity on another Android device | Pair it using **Join a server** | Controller inventory stays on the server. Guest data stays on the selected worker. |
-| Already using a Mac controller | Keep the current pairing until a handover is planned | Closing the Mac controller interrupts cluster management. Installing an Android controller creates a separate cluster. |
+| Already using a desktop controller | Keep the current pairing until a handover is planned | Closing the desktop controller interrupts cluster management. Installing an Android controller creates a separate cluster. |
 | Replacement or device loss | Use **Restore** on an empty installation | Choose the identity policy during recovery. Do not start a second copy of a live controller identity. |
 
 A local server backup cannot collect another worker's private filesystem by implication. Protect each worker's data separately. A configuration that lists a guest is insufficient to reconstruct its root filesystem.
@@ -107,11 +107,11 @@ If the recovery point fails, free space or reconnect the destination and select 
 
 | Symptom | First checks |
 | --- | --- |
-| The Mac cannot open the dashboard | Verify that the tablet is the controller, check the current Wi-Fi address and port, then check whether the LAN isolates clients. Copy the address again after a network change. |
+| A desktop browser cannot open the dashboard | Verify that the tablet is the controller, check the current Wi-Fi address and port, then check whether the LAN isolates clients. Copy the address again after a network change. |
 | The browser certificate changed | Stop before entering credentials. Check the fingerprint on the tablet. A new LAN address can trigger certificate reissue. |
 | Debian installation fails on an empty controller | Check the exact ARM64 filename and checksum in Image Store. Confirm the build bundled the base or the controller has a provisioned appliance directory. An HTTP 400 alone does not identify the cause. |
 | An installation looks stuck | Inspect the reported layer, bytes and task error. Allow time for retries. Before repeating, check for an existing guest and sufficient temporary disk space. |
-| Service opens from Android only | Use its displayed controller URL on the Mac. Check the worker, the application login, proxy TLS, LAN scope and port conflicts. |
+| Service opens from Android only | Use its displayed controller URL in a desktop browser. Check the worker, the application login, proxy TLS, LAN scope and port conflicts. |
 | A restored guest will not start | Check the restored name, ports, dependency IDs and attached storage. Keep the source stopped while testing duplicate identities. |
 | The console is busy | End an existing share on Android and reauthorize the intended client. Check grant expiry and whether Android is locked. |
 | An ISO appears but does not boot | Check **Host → Virtualization** on the selected device. A valid image signature does not supply KVM access. |

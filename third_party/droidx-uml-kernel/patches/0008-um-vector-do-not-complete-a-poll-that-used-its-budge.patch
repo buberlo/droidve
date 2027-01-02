@@ -1,0 +1,52 @@
+From b8d145d7483968a12d5dd3e61147831a094a52cd Mon Sep 17 00:00:00 2001
+From: ecooxai <266546321+ecooxai@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 18:21:51 +0000
+Subject: [PATCH 08/16] um: vector: do not complete a poll that used its
+ budget; receive in batches
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/um/drivers/vector_kern.c | 21 +++++++++++++++------
+ 1 file changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/arch/um/drivers/vector_kern.c b/arch/um/drivers/vector_kern.c
+index 2cc900554..453564fb1 100644
+--- a/arch/um/drivers/vector_kern.c
++++ b/arch/um/drivers/vector_kern.c
+@@ -1167,18 +1167,27 @@ static int vector_poll(struct napi_struct *napi, int budget)
+ 	if ((vp->options & VECTOR_RX) > 0)
+ 		err = vector_mmsg_rx(vp, budget);
+ 	else {
+-		err = vector_legacy_rx(vp);
+-		if (err > 0)
+-			err = 1;
++		/* One packet a call: go on until there are none */
++		int n = 0;
++
++		do {
++			err = vector_legacy_rx(vp);
++		} while (err > 0 && ++n < budget);
++		if (n)
++			err = n;
+ 	}
+ 	spin_unlock(&vp->rx_queue->head_lock);
+ 	if (err > 0)
+ 		work_done += err;
+ 
+-	if (tx_enqueued || err > 0)
++	/*
++	 * With all of the budget used the poll must stay on the list as it is:
++	 * completing it here loses it, and with it all reception.
++	 */
++	if (work_done >= budget)
++		return budget;
++	if (napi_complete_done(napi, work_done) && (tx_enqueued || err > 0))
+ 		napi_schedule(napi);
+-	if (work_done <= budget)
+-		napi_complete_done(napi, work_done);
+ 	return work_done;
+ }
+ 
+-- 
+2.56.1
+

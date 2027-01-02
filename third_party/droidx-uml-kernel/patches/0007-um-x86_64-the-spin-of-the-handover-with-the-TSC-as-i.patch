@@ -1,0 +1,119 @@
+From 36c529afb7cbfb569852d4a5b9b3efa252f4ae55 Mon Sep 17 00:00:00 2001
+From: ecooxai <266546321+ecooxai@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 18:16:32 +0000
+Subject: [PATCH 07/16] um: x86_64: the spin of the handover, with the TSC as
+ its clock
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/um/os-Linux/start_up.c      | 36 +++++++++++++++++++++++++++++++-
+ arch/x86/um/shared/sysdep/stub.h | 23 +++++++++++++-------
+ 2 files changed, 50 insertions(+), 9 deletions(-)
+
+diff --git a/arch/um/os-Linux/start_up.c b/arch/um/os-Linux/start_up.c
+index cdacd2e55..eb9065bc0 100644
+--- a/arch/um/os-Linux/start_up.c
++++ b/arch/um/os-Linux/start_up.c
+@@ -492,6 +492,38 @@ static void __init check_close_range(void)
+  * A child pays for the answer, so an illegal instruction costs one process
+  * rather than the boot. A host without one simply does not spin.
+  */
++#ifdef __x86_64__
++unsigned long stub_tsc_per_us;
++
++static unsigned long __init tsc_rate(void)
++{
++	struct timespec a, b;
++	unsigned long t, ns;
++
++	clock_gettime(CLOCK_MONOTONIC, &a);
++	t = stub_cycles();
++	do {
++		clock_gettime(CLOCK_MONOTONIC, &b);
++		ns = (b.tv_sec - a.tv_sec) * 1000000000UL + b.tv_nsec - a.tv_nsec;
++	} while (ns < 2000000);
++	return (stub_cycles() - t) * 1000 / ns;
++}
++
++static void __init measure_tsc(void)
++{
++	unsigned long a = tsc_rate(), b = tsc_rate();
++	unsigned long diff = a > b ? a - b : b - a;
++
++	/* A rate that changes is no clock */
++	stub_tsc_per_us = diff <= a / 20 ? a : 0;
++}
++#elif defined(__i386__)
++unsigned long stub_tsc_per_us;
++static void __init measure_tsc(void) { }
++#else
++static void __init measure_tsc(void) { }
++#endif
++
+ static void __init check_stub_cycles(void)
+ {
+ 	int pid, n, status;
+@@ -501,9 +533,10 @@ static void __init check_stub_cycles(void)
+ 	pid = fork();
+ 	if (pid == 0) {
+ 		/* Both are read on the hot path; probe both. */
++		stub_cycles();
++		measure_tsc();
+ 		if (!stub_cycles_per_us())
+ 			_exit(1);
+-		stub_cycles();
+ 		_exit(0);
+ 	}
+ 	if (pid < 0)
+@@ -514,6 +547,7 @@ static void __init check_stub_cycles(void)
+ 		fatal_perror("check_stub_cycles: wait failed");
+ 
+ 	if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
++		measure_tsc();
+ 		have_stub_cycles = 1;
+ 		os_info("OK\n");
+ 		return;
+diff --git a/arch/x86/um/shared/sysdep/stub.h b/arch/x86/um/shared/sysdep/stub.h
+index 58f6010ad..85957425b 100644
+--- a/arch/x86/um/shared/sysdep/stub.h
++++ b/arch/x86/um/shared/sysdep/stub.h
+@@ -74,21 +74,28 @@ static __always_inline void stub_relax(void)
+ }
+ 
+ /*
+- * No adaptive spin on x86: it needs a counter with a knowable constant rate
+- * readable from the stub, and turning the TSC into one is a CPUID/frequency
+- * discovery exercise that freestanding stub code has no business doing. A
+- * zero rate makes every spin budget zero, i.e. the pre-spin behavior (park
+- * immediately) -- while the waiter-bit wake elision still applies, since that
+- * part is timing-free.
++ * The adaptive spin's clock is the TSC. Its rate is measured once by the
++ * kernel's side at start (check_stub_cycles()); zero, where it is not steady
++ * or may not be read, means no spin. Only the kernel's side asks for the rate:
++ * the stub is given its budget in ticks.
+  */
++extern unsigned long stub_tsc_per_us;
++
+ static __always_inline unsigned long stub_cycles(void)
+ {
+-	return 0;
++	unsigned int lo, hi;
++
++	__asm__ volatile("rdtsc" : "=a" (lo), "=d" (hi));
++#ifdef __x86_64__
++	return ((unsigned long)hi << 32) | lo;
++#else
++	return lo;
++#endif
+ }
+ 
+ static __always_inline unsigned long stub_cycles_per_us(void)
+ {
+-	return 0;
++	return stub_tsc_per_us;
+ }
+ 
+ /* Nothing this architecture needs to do in a fresh stub. */
+-- 
+2.56.1
+

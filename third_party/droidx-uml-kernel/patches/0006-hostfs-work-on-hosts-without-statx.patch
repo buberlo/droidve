@@ -1,0 +1,72 @@
+From b5b2cf01370ed8a34ab89fd2c419dec399d48178 Mon Sep 17 00:00:00 2001
+From: ecooxai <266546321+ecooxai@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 18:06:30 +0000
+Subject: [PATCH 06/16] hostfs: work on hosts without statx()
+
+---
+ fs/hostfs/hostfs_user.c | 33 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/fs/hostfs/hostfs_user.c b/fs/hostfs/hostfs_user.c
+index 3bcd9f35e..e88057bcb 100644
+--- a/fs/hostfs/hostfs_user.c
++++ b/fs/hostfs/hostfs_user.c
+@@ -15,6 +15,7 @@
+ #include <sys/types.h>
+ #include <sys/vfs.h>
+ #include <sys/syscall.h>
++#include <sys/sysmacros.h>
+ #include "hostfs.h"
+ #include <utime.h>
+ 
+@@ -46,8 +47,38 @@ static void statx_to_hostfs(const struct statx *buf, struct hostfs_stat *p)
+ 	p->dev.min = buf->stx_dev_minor;
+ }
+ 
++/* For hosts without statx(): before Linux 4.11, and where a filter hides it */
++static int old_stat_file(const char *path, struct hostfs_stat *p, int fd)
++{
++	struct stat st;
++
++	if ((fd >= 0 ? fstat(fd, &st) : lstat(path, &st)) < 0)
++		return -errno;
++	memset(p, 0, sizeof(*p));
++	p->ino = st.st_ino;
++	p->mode = st.st_mode;
++	p->nlink = st.st_nlink;
++	p->uid = st.st_uid;
++	p->gid = st.st_gid;
++	p->size = st.st_size;
++	p->atime.tv_sec = st.st_atim.tv_sec;
++	p->atime.tv_nsec = st.st_atim.tv_nsec;
++	p->ctime.tv_sec = st.st_ctim.tv_sec;
++	p->ctime.tv_nsec = st.st_ctim.tv_nsec;
++	p->mtime.tv_sec = st.st_mtim.tv_sec;
++	p->mtime.tv_nsec = st.st_mtim.tv_nsec;
++	p->blksize = st.st_blksize;
++	p->blocks = st.st_blocks;
++	p->rdev.maj = major(st.st_rdev);
++	p->rdev.min = minor(st.st_rdev);
++	p->dev.maj = major(st.st_dev);
++	p->dev.min = minor(st.st_dev);
++	return 0;
++}
++
+ int stat_file(const char *path, struct hostfs_stat *p, int fd)
+ {
++	const char *name = path;
+ 	struct statx buf;
+ 	int flags = AT_SYMLINK_NOFOLLOW;
+ 
+@@ -57,7 +88,7 @@ int stat_file(const char *path, struct hostfs_stat *p, int fd)
+ 	}
+ 
+ 	if ((statx(fd, path, flags, STATX_BASIC_STATS | STATX_BTIME, &buf)) < 0)
+-		return -errno;
++		return errno == ENOSYS || errno == EPERM ? old_stat_file(name, p, fd) : -errno;
+ 
+ 	statx_to_hostfs(&buf, p);
+ 	return 0;
+-- 
+2.56.1
+

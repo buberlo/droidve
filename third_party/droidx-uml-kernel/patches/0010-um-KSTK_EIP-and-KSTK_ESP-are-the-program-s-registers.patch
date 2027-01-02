@@ -1,0 +1,60 @@
+From 567ca39db8f994148a7c557bcb510a2d0cf6958c Mon Sep 17 00:00:00 2001
+From: ecooxai <266546321+ecooxai@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 18:30:35 +0000
+Subject: [PATCH 10/16] um: KSTK_EIP and KSTK_ESP are the program's registers
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm64/um/asm/processor.h    | 5 +++--
+ arch/um/include/asm/stacktrace.h | 2 +-
+ arch/x86/um/asm/processor.h      | 5 +++--
+ 3 files changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm64/um/asm/processor.h b/arch/arm64/um/asm/processor.h
+index 2d03bbea6..df23775aa 100644
+--- a/arch/arm64/um/asm/processor.h
++++ b/arch/arm64/um/asm/processor.h
+@@ -40,8 +40,9 @@ static inline void arch_copy_thread(struct arch_thread *from,
+ #define current_bp()						\
+ 	({ unsigned long bp; __asm__("mov %0, x29" : "=r" (bp)); bp; })
+ 
+-#define KSTK_EIP(tsk) KSTK_REG(tsk, HOST_PC)
+-#define KSTK_ESP(tsk) KSTK_REG(tsk, HOST_SP)
++/* The registers of the program, not of the kernel's saved switch: SIGSYS and /proc show them */
++#define KSTK_EIP(tsk) PT_REGS_IP(task_pt_regs(tsk))
++#define KSTK_ESP(tsk) PT_REGS_SP(task_pt_regs(tsk))
+ #define KSTK_EBP(tsk) KSTK_REG(tsk, HOST_X29)
+ 
+ #define ARCH_IS_STACKGROW(address) \
+diff --git a/arch/um/include/asm/stacktrace.h b/arch/um/include/asm/stacktrace.h
+index 436b55952..e013ef142 100644
+--- a/arch/um/include/asm/stacktrace.h
++++ b/arch/um/include/asm/stacktrace.h
+@@ -35,7 +35,7 @@ static inline unsigned long
+ {
+ 	if (!task || task == current)
+ 		return segv_regs ? (unsigned long *)PT_REGS_SP(segv_regs) : current_sp();
+-	return (unsigned long *)KSTK_ESP(task);
++	return (unsigned long *)KSTK_REG(task, HOST_SP);
+ }
+ 
+ void dump_trace(struct task_struct *tsk, const struct stacktrace_ops *ops, void *data);
+diff --git a/arch/x86/um/asm/processor.h b/arch/x86/um/asm/processor.h
+index e222d2ae2..e8baf4177 100644
+--- a/arch/x86/um/asm/processor.h
++++ b/arch/x86/um/asm/processor.h
+@@ -12,8 +12,9 @@
+ # include "processor_64.h"
+ #endif
+ 
+-#define KSTK_EIP(tsk) KSTK_REG(tsk, HOST_IP)
+-#define KSTK_ESP(tsk) KSTK_REG(tsk, HOST_SP)
++/* The registers of the program, not of the kernel's saved switch: SIGSYS and /proc show them */
++#define KSTK_EIP(tsk) PT_REGS_IP(task_pt_regs(tsk))
++#define KSTK_ESP(tsk) PT_REGS_SP(task_pt_regs(tsk))
+ #define KSTK_EBP(tsk) KSTK_REG(tsk, HOST_BP)
+ 
+ #define ARCH_IS_STACKGROW(address) \
+-- 
+2.56.1
+

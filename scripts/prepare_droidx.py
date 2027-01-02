@@ -54,7 +54,14 @@ def stage(work, apk):
     (licenses / 'sources.json').write_text(json.dumps({
         'release': BETA, 'sha256': EXPECTED, 'components': KERNEL,
         'kernel': 'https://github.com/zalexdev/linux-um-arm64/tree/32e5e10b81d8882bdaf77b71e4106a941840c750',
-        'patches': 'https://github.com/ecooxai/droidx/tree/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel',
+        'kernel_archive': 'https://github.com/zalexdev/linux-um-arm64/archive/32e5e10b81d8882bdaf77b71e4106a941840c750.tar.gz',
+        'patches': 'https://github.com/ecooxai/droidx/tree/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel/patches',
+        'config': [
+            'https://github.com/ecooxai/droidx/blob/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel/ldroid.config',
+            'https://github.com/ecooxai/droidx/blob/bc0e3cc6db913328006a3f4760c62a4f32731f27/kernel/arm64.config'
+        ],
+        'build_script': 'https://github.com/ecooxai/droidx/blob/bc0e3cc6db913328006a3f4760c62a4f32731f27/scripts/build-kernel.sh',
+        'corresponding_source': 'third_party/droidx-uml-kernel in the DroidVE repository',
         'license': 'GPL-2.0-only'
     }, indent=2)+'\n')
     print('Verified standalone ARM64 UML kernel and stub')
