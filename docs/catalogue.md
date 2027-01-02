@@ -102,3 +102,7 @@ Start the model first. When multiple model servers are available, select the int
 ## Additional desktop
 
 **DroidX · Arch Linux ARM** has a Limited development result outside the 26 entries. The Astra ran an independent User-Mode Linux kernel, the Aurora desktop and a Wine ARM64 editor. The guest has no demonstrated hardware VM isolation or GPU acceleration. Check [page size, disk space, initial passwords and shutdown](droidx.md) before installation.
+
+## Published rc.1 on the main Astra
+
+On 2 January 2027 the published `v0.9.11-rc.1` APK could not be installed over the main Astra server. That server runs the debug-signed 0.9.11-dev (code 9), and rc.1 carries the separate release certificate. See [signature check 361](v1-current.md#361--published-rc1-signature-check-on-the-main-astra-installation-2-january-2027). Every entry is untested on the published rc.1 APK.

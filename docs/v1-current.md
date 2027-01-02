@@ -1044,3 +1044,16 @@ The longer installation attempt reported progress through the registry layers. T
 ### 360 — Editor evidence
 
 The Mac used temporary ADB forwarding to the isolated code-server guest. Chrome created proof.txt, edited it and reopened it after saving. New authenticated browser contexts read the expected text after restart and from the separately restored guest. See web360.log. This brings same-build coverage to eight applications. No result here qualifies unrestricted network access or the production signer.
+
+### 361 — Published rc.1 signature check on the main Astra installation, 2 January 2027
+
+The published `v0.9.11-rc.1` APK was downloaded from the GitHub release and its SHA-256 matched `SHA256SUMS.txt` and [the release record](release.md): `fa3c0837c8f49daf124b2a69b4b1832f98e538b75559d7a99e37fcc868756039`. The main REDMAGIC Astra NP05J (Android 16, serial PDNP05J000055828) still runs `de.droidve.app` 0.9.11-dev, version code 9, marked debuggable. Its installed `base.apk` was pulled read-only (SHA-256 `5b9bc1e9e954ccfc2b6bab672353bf8b3cf9932376286c342f7cdf1c0b13e8ef`).
+
+| APK | Signer | Certificate SHA-256 |
+| --- | --- | --- |
+| Installed 0.9.11-dev (code 9) | CN=DroidVE Debug, OU=DroidVE, O=DroidVE, C=DE (RSA 2048) | `de778ad0d16582536a44615463cb2adeb1663e2a3d290a97521475004531c8a9` |
+| Published v0.9.11-rc.1 (code 10) | CN=DroidVE Android Release, O=DroidVE (RSA 4096) | `eb4d761fc41197865265d2fe2fec0e21366a737fc8c9ae8fdfa0c1796b2bd2fc` |
+
+The certificates differ and the installed package lists no past signatures, so Android would reject `adb install -r` with a signature mismatch. rc.1 was **not installed**. Nothing on the device was changed: no uninstall, no data clear, and the running `debian-shell` and `gitea` guests were left alone. No pre-upgrade backup was made because no upgrade took place. The documented offline server archive needs the Android UI (**Server backup and recovery**, with the server stopped) and there is no CLI or HTTP export for it. The app's private data is about 39 GB.
+
+All 26 catalogue entries and DroidX are **untested on the published rc.1 APK**. Earlier results above come from development and rehearsal builds. The locked 72-hour run was skipped by owner decision for now.
