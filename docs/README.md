@@ -15,6 +15,7 @@
 | Set up a temporary connection to my home network | [WireGuard, personal relay and browser routing](remote-access.md) |
 | Restore a service, migrate a server or recover after loss | [Backup and recovery](server-recovery.md) |
 | Pick a desktop, compatibility runtime or ISO workflow | [Guest environments](guests.md) |
+| Try the experimental external-monitor guest screen | [External display](external-display.md) |
 | Install Arch Linux ARM, use Aurora or try Wine | [DroidX](droidx.md) |
 | Find corresponding source for packaged kernel or VM binaries | [Corresponding source](corresponding-source.md) |
 | Check an image or understand catalogue signatures | [Image Store](image-store.md) |

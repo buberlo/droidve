@@ -32,6 +32,8 @@ public final class DashboardActivity extends Activity {
     private final ConsoleFullscreen fullscreen = new ConsoleFullscreen(this);
     private String savePath;
     private static final String WINDOWS = "com.pocketnt.app.MainActivity";
+    private android.hardware.display.DisplayManager.DisplayListener displays;
+    private android.widget.Button external;
 
     private Intent windowsIntent() {
         return new Intent(Intent.ACTION_MAIN).setClassName(this, WINDOWS)
@@ -141,6 +143,11 @@ public final class DashboardActivity extends Activity {
         setContentView(R.layout.dashboard);
         web = findViewById(R.id.dashboard_web);
         web.setBackgroundColor(0xff1b3447);
+        external = findViewById(R.id.dashboard_external);
+        external.setOnClickListener(v -> showOnExternalDisplay());
+        displays = ExternalDisplay.listen(this, available -> {
+            if (external != null) external.setVisibility(available ? android.view.View.VISIBLE : android.view.View.GONE);
+        });
         findViewById(R.id.dashboard_settings).setOnClickListener(v -> startActivity(
                 new Intent(this, MainActivity.class).putExtra("showNode",true)
                 .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
@@ -326,9 +333,46 @@ public final class DashboardActivity extends Activity {
         }
     };
 
+    private void showOnExternalDisplay() {
+        if (web == null || web.getUrl() == null || !web.getUrl().startsWith(LocalDashboard.ORIGIN + "/")) {
+            Toast.makeText(this, "Open a guest console first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        fullscreen.hide();
+        web.evaluateJavascript("window.dveExternalView?.()||''", json -> {
+            if (isFinishing() || isDestroyed()) return;
+            try {
+                String raw = json == null || "null".equals(json) ? "" : json;
+                if (raw.startsWith("\"")) raw = new org.json.JSONArray("[" + raw + "]").getString(0);
+                org.json.JSONObject view = raw.isEmpty() ? new org.json.JSONObject() : new org.json.JSONObject(raw);
+                String type = view.optString("type");
+                String guestId = view.optString("guestId");
+                String name = view.optString("name");
+                String tab = view.optString("guestTab", "console");
+                if ("local".equals(type) && !ExternalDisplays.localLaunchPath(guestId, name).isEmpty()) {
+                    ExternalDisplay.showLocalGuest(this, guestId, name);
+                    return;
+                }
+                if (ExternalDisplays.webConsole(type, tab) || "guest".equals(type) || "local".equals(type)) {
+                    org.json.JSONObject selection = new org.json.JSONObject()
+                            .put("type", type).put("node", view.optString("nodeId"))
+                            .put("id", guestId);
+                    ExternalDisplay.showConsole(this, selection.toString(),
+                            "desktop".equals(tab) ? "desktop" : "console");
+                    return;
+                }
+                Toast.makeText(this, "Open a guest console or desktop first", Toast.LENGTH_SHORT).show();
+            } catch (org.json.JSONException e) {
+                Toast.makeText(this, "Open a guest console or desktop first", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (web != null) { refreshAddress.run(); refreshGuests(); }
+        if (external != null)
+            external.setVisibility(ExternalDisplay.available(this) ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     @Override public void onTrimMemory(int level) {
@@ -380,6 +424,8 @@ public final class DashboardActivity extends Activity {
 
     @Override protected void onDestroy() {
         fullscreen.hide();
+        ExternalDisplay.unlisten(this, displays);
+        ExternalDisplay.dismissPresentation();
         if (loader != null) loader.interrupt();
         if (web != null) web.destroy();
         super.onDestroy();

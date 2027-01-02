@@ -59,6 +59,14 @@
 
         <activity android:name=".DashboardActivity" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" android:exported="false" />
 
+        <activity
+            android:name=".ExternalConsoleActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density|uiMode"
+            android:theme="@style/Theme.DroidVE" />
+
         <service
             android:name=".DroidVeService"
             android:exported="false"

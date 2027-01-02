@@ -23,6 +23,17 @@
             android:textSize="14sp"
             android:textColor="#FFFFFF"/>
         <Button
+            android:id="@+id/dashboard_external"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:textAllCaps="false"
+            android:textColor="#8DD6FF"
+            android:text="Show on external display"
+            android:visibility="gone"/>
+        <Button
             android:id="@+id/dashboard_copy"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
